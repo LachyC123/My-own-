@@ -160,6 +160,19 @@
   }
   .answer-zone input::placeholder{color:var(--ink-faint)}
   .answer-zone .btn{margin-top:10px}
+  .answer-error{
+    min-height:19px;margin-top:7px;
+    font-size:13px;text-align:center;color:var(--danger);
+  }
+  .answer-zone input.shake{animation:inputshake .32s ease}
+  @keyframes inputshake{
+    0%,100%{transform:translateX(0)}
+    20%{transform:translateX(-7px)}
+    40%{transform:translateX(6px)}
+    60%{transform:translateX(-4px)}
+    80%{transform:translateX(3px)}
+  }
+  @media (prefers-reduced-motion: reduce){.answer-zone input.shake{animation:none}}
 
   /* altitude rail */
   .rail{
@@ -274,7 +287,7 @@
       <p><strong>7 prompts, 20 seconds each.</strong> Every prompt is a category — type one answer before the clock runs out.</p>
       <p>There are no wrong answers among valid ones — only <strong>common or rare</strong>. The rarer your answer, the more thrust you get. An answer we don't recognize scores nothing — but don't sweat spelling, close typos still count.</p>
       <p>Every point lifts your probe <strong>10&nbsp;km</strong>. A perfect 700 reaches <strong>7,000&nbsp;km</strong> — deep space.</p>
-      <p><strong>Three daily launches</strong>, each with fresh prompts — plus unlimited free play.</p>
+      <p><strong>Launch as many times as you like</strong> — every run brings a fresh set of prompts. If an answer isn't recognised, keep guessing until the clock runs out.</p>
       <div class="tier-table" id="tierTable"></div>
       <button class="btn ghost" id="btnHowtoBack">Back</button>
     </div>
@@ -295,6 +308,7 @@
           <input id="answerInput" type="text" inputmode="text" autocomplete="off"
                  autocapitalize="off" autocorrect="off" spellcheck="false"
                  enterkeyhint="go" placeholder="Type one answer…" aria-label="Your answer">
+          <p class="answer-error" id="answerError" role="alert"></p>
           <button class="btn" id="btnSubmit">Ignite</button>
         </div>
       </div>
@@ -344,11 +358,11 @@ const ROUND_SECONDS = 20;
 const KM_PER_POINT = 10;            // 1 pt = 10 km, 700 pts = 7,000 km
 const MAX_POINTS = 700;
 const TIER_POINTS = {1:5, 2:15, 3:30, 4:50, 5:75, 6:100};
-const TIER_NAMES  = {0:'No signal', 1:'Common', 2:'Frequent', 3:'Uncommon', 4:'Scarce', 5:'Rare', 6:'Legendary'};
+const TIER_NAMES  = {0:'Out of time', 1:'Common', 2:'Frequent', 3:'Uncommon', 4:'Scarce', 5:'Rare', 6:'Legendary'};
 const TIER_COLORS = {0:'var(--t0)',1:'var(--t1)',2:'var(--t2)',3:'var(--t3)',4:'var(--t4)',5:'var(--t5)',6:'var(--t6)'};
 const TIER_EMOJI  = {0:'⚫',1:'⚪',2:'🔵',3:'🟢',4:'🟡',5:'🟠',6:'🟣'};
 const TIER_NOTES  = {
-  0:"We don't have that one in the flight computer. No thrust.",
+  0:'The clock ran out — no thrust this round.',
   1:'The first thing everyone types. Barely clears the pad.',
   2:'A popular pick — a short hop.',
   3:'Off the beaten flight path. Decent burn.',
@@ -369,293 +383,494 @@ function zoneFor(km){ return ZONES.find(z => km >= z.min && km < z.max) || ZONES
    Each prompt: q = category, tiers 1 (common) → 6 (legendary).
    Matching is normalized (case, accents, plurals, loose spacing). */
 const BANK = [
- {q:'Name a fruit', t:{
-  1:['apple','banana','orange'],
-  2:['grape','strawberry','watermelon','mango','pear'],
-  3:['pineapple','peach','cherry','blueberry','kiwi','lemon','raspberry','plum'],
-  4:['apricot','fig','pomegranate','grapefruit','nectarine','lime','cantaloupe','blackberry','coconut','papaya'],
-  5:['dragon fruit','passion fruit','lychee','guava','persimmon','date','starfruit','honeydew','cranberry','tangerine','clementine','mulberry'],
-  6:['rambutan','durian','jackfruit','kumquat','quince','loquat','soursop','gooseberry','elderberry','feijoa','tamarind','longan','plantain','boysenberry','currant','ackee','salak','cherimoya','mangosteen','pawpaw']}},
- {q:'Name something in a kitchen', t:{
-  1:['fridge','refrigerator','sink','stove','oven'],
-  2:['microwave','knife','spoon','fork','plate','table','pot','pan'],
-  3:['toaster','kettle','cup','bowl','cutting board','dishwasher','blender','glass','cupboard','mug'],
-  4:['spatula','whisk','ladle','colander','freezer','grater','can opener','tongs','apron','tea towel','frying pan','saucepan'],
-  5:['rolling pin','peeler','sieve','corkscrew','measuring cup','mixer','garlic press','oven mitt','tray','wok','strainer','chopping board','coffee maker','coffee machine'],
-  6:['mandoline','zester','ramekin','trivet','mortar and pestle','melon baller','pastry brush','skimmer','ricer','salamander','bain marie','cake tin','egg timer','splatter guard','pizza stone','baster']}},
- {q:'Name a pizza topping', t:{
-  1:['pepperoni','cheese'],
-  2:['mushroom','sausage','ham','onion'],
-  3:['bacon','olive','pineapple','pepper','chicken','tomato','green pepper'],
-  4:['spinach','anchovy','salami','jalapeno','garlic','basil','beef','ground beef','extra cheese'],
-  5:['prosciutto','feta','artichoke','sun dried tomato','arugula','chorizo','goat cheese','ricotta','meatball','shrimp'],
-  6:['capers','truffle','egg','pesto','clams','broccoli rabe','pancetta','hot honey','nduja','burrata','eggplant','zucchini','corn','potato','fennel']}},
- {q:'Name a dog breed', t:{
-  1:['labrador','golden retriever','german shepherd'],
-  2:['poodle','bulldog','beagle','chihuahua','husky'],
-  3:['pug','dachshund','boxer','rottweiler','border collie','pit bull','french bulldog','corgi'],
-  4:['dalmatian','doberman','great dane','shih tzu','pomeranian','saint bernard','greyhound','cocker spaniel','terrier','jack russell'],
-  5:['schnauzer','akita','shiba inu','bernese mountain dog','samoyed','whippet','basset hound','bloodhound','maltese','bichon frise','australian shepherd','mastiff','newfoundland'],
-  6:['vizsla','weimaraner','borzoi','saluki','basenji','leonberger','papillon','keeshond','xoloitzcuintli','komondor','puli','affenpinscher','otterhound','azawakh','pharaoh hound','cane corso','lhasa apso','pekingese']}},
- {q:'Name a country in Europe', t:{
-  1:['france','germany','italy'],
-  2:['spain','england','united kingdom','greece','portugal'],
-  3:['netherlands','sweden','norway','switzerland','poland','ireland','austria','belgium'],
-  4:['denmark','finland','iceland','croatia','czech republic','hungary','scotland','ukraine','romania','russia'],
-  5:['slovakia','slovenia','estonia','latvia','lithuania','serbia','bulgaria','albania','luxembourg','malta','cyprus','wales','turkey'],
-  6:['moldova','montenegro','north macedonia','bosnia and herzegovina','bosnia','andorra','liechtenstein','san marino','monaco','vatican city','kosovo','belarus','armenia','georgia','azerbaijan']}},
- {q:'Name a musical instrument', t:{
-  1:['guitar','piano','drums'],
-  2:['violin','flute','trumpet','saxophone'],
-  3:['cello','clarinet','trombone','harp','bass','ukulele','keyboard'],
-  4:['oboe','banjo','harmonica','accordion','tuba','viola','xylophone','mandolin','organ','recorder'],
-  5:['bassoon','french horn','sitar','bagpipes','marimba','double bass','tambourine','triangle','piccolo','synthesizer','bongos','djembe'],
-  6:['theremin','didgeridoo','hurdy gurdy','glockenspiel','zither','balalaika','erhu','kalimba','ocarina','lute','shamisen','vibraphone','melodica','concertina','castanets','koto','pan flute','autoharp']}},
- {q:'Name an ice cream flavor', t:{
-  1:['vanilla','chocolate'],
-  2:['strawberry','mint chocolate chip','cookies and cream'],
-  3:['cookie dough','caramel','coffee','rocky road','pistachio','mint'],
-  4:['neapolitan','butter pecan','salted caramel','mango','banana','bubblegum','cherry','peanut butter'],
-  5:['rum raisin','matcha','green tea','lemon','coconut','maple walnut','tiramisu','black raspberry','fudge'],
-  6:['spumoni','lavender','earl grey','ube','black sesame','honeycomb','stracciatella','cardamom','ginger','durian','licorice','birthday cake','horchata','taro']}},
- {q:'Name a sport', t:{
-  1:['soccer','football','basketball'],
-  2:['baseball','tennis','hockey','golf'],
-  3:['swimming','volleyball','cricket','rugby','boxing','running'],
-  4:['badminton','skiing','cycling','wrestling','gymnastics','skateboarding','surfing','track and field','table tennis'],
-  5:['fencing','rowing','archery','lacrosse','snowboarding','judo','karate','handball','water polo','diving','ice skating','figure skating'],
-  6:['curling','biathlon','pentathlon','squash','polo','luge','bobsled','sepak takraw','hurling','netball','pickleball','ultimate frisbee','triathlon','sumo','taekwondo','racquetball','kabaddi','orienteering']}},
- {q:'Name something at the beach', t:{
-  1:['sand','water','sun'],
-  2:['umbrella','towel','waves','shells','seashell'],
-  3:['sunscreen','swimsuit','crab','seagull','ball','beach ball','ocean','people'],
-  4:['sandcastle','surfboard','lifeguard','cooler','flip flops','volleyball net','bucket','kite','boat'],
-  5:['boardwalk','jellyfish','starfish','driftwood','snorkel','tide pool','pier','seaweed','beach chair','frisbee','dunes'],
-  6:['sea glass','cabana','jetty','sandpiper','windbreak','metal detector','buoy','tiki bar','hermit crab','parasail','groyne','kelp','barnacle','shipwreck']}},
- {q:'Name a vegetable', t:{
-  1:['carrot','potato','broccoli'],
-  2:['tomato','onion','lettuce','corn','pea'],
-  3:['cucumber','spinach','pepper','celery','cauliflower','green bean','cabbage'],
-  4:['zucchini','asparagus','eggplant','beet','radish','sweet potato','mushroom','kale','pumpkin','squash'],
-  5:['brussels sprout','leek','artichoke','turnip','parsnip','bok choy','okra','arugula','swiss chard','shallot','butternut squash'],
-  6:['kohlrabi','fennel','rutabaga','endive','watercress','celeriac','daikon','jicama','romanesco','cassava','taro','chayote','sorrel','salsify','tomatillo','radicchio']}},
- {q:'Name a board game', t:{
-  1:['monopoly','chess'],
-  2:['checkers','scrabble','clue','risk'],
-  3:['candy land','sorry','battleship','life','the game of life','trivial pursuit','connect four'],
-  4:['catan','settlers of catan','chutes and ladders','snakes and ladders','backgammon','yahtzee','operation','jenga','guess who'],
-  5:['ticket to ride','pandemic','carcassonne','stratego','trouble','mousetrap','parcheesi','mancala','othello','reversi','pictionary'],
-  6:['azul','wingspan','gloomhaven','codenames','splendor','terraforming mars','root','dominion','seven wonders','go','shogi','agricola','betrayal at house on the hill','twilight imperium','hive','patchwork']}},
- {q:'Name something in a bathroom', t:{
-  1:['toilet','sink','shower'],
-  2:['bathtub','mirror','towel','soap','toothbrush'],
-  3:['toothpaste','shampoo','toilet paper','faucet','bath mat','razor'],
-  4:['conditioner','hairdryer','plunger','scale','shower curtain','hand towel','lotion','deodorant','floss'],
-  5:['loofah','bath bomb','medicine cabinet','air freshener','toilet brush','cotton swab','mouthwash','tweezers','bathrobe','hamper'],
-  6:['bidet','exhaust fan','shower caddy','pumice stone','epsom salt','squeegee','soap dish','shower cap','heated towel rail','rubber duck','nail clippers','vanity']}},
- {q:'Name a breakfast food', t:{
-  1:['eggs','cereal','pancakes'],
-  2:['bacon','toast','waffles','oatmeal'],
-  3:['sausage','bagel','yogurt','fruit','muffin','french toast','hash browns'],
-  4:['croissant','granola','smoothie','omelette','grits','donut','porridge','crepes'],
-  5:['breakfast burrito','avocado toast','biscuits and gravy','english muffin','scone','frittata','quiche','cinnamon roll','danish'],
-  6:['shakshuka','congee','eggs benedict','huevos rancheros','kedgeree','chilaquiles','natto','miso soup','black pudding','dosa','acai bowl','lox','kippers','croque madame']}},
- {q:'Name a superhero', t:{
-  1:['superman','batman','spiderman'],
-  2:['wonder woman','iron man','hulk','captain america'],
-  3:['thor','flash','black panther','wolverine','aquaman','black widow'],
-  4:['green lantern','doctor strange','deadpool','ant man','daredevil','hawkeye','supergirl','robin'],
-  5:['green arrow','scarlet witch','vision','cyborg','storm','shazam','falcon','nightwing','she hulk','captain marvel','starlord'],
-  6:['moon knight','blue beetle','martian manhunter','silver surfer','booster gold','jessica jones','luke cage','invincible','hellboy','the tick','rorschach','omni man','spawn','zatanna','plastic man','doctor manhattan']}},
- {q:'Name a US state', t:{
-  1:['california','texas','new york'],
-  2:['florida','washington','ohio','georgia'],
-  3:['arizona','colorado','nevada','michigan','oregon','illinois','virginia','pennsylvania'],
-  4:['alaska','hawaii','utah','montana','tennessee','north carolina','massachusetts','new jersey','minnesota','wisconsin'],
-  5:['idaho','kansas','kentucky','oklahoma','iowa','alabama','louisiana','maine','arkansas','missouri','indiana','south carolina','maryland','new mexico','connecticut'],
-  6:['wyoming','vermont','delaware','north dakota','south dakota','rhode island','nebraska','west virginia','new hampshire','mississippi']}},
- {q:'Name a type of cheese', t:{
-  1:['cheddar','mozzarella'],
-  2:['swiss','parmesan','american','provolone'],
-  3:['brie','feta','gouda','blue cheese','cream cheese','pepper jack'],
-  4:['goat cheese','camembert','ricotta','colby jack','muenster','havarti','monterey jack','string cheese'],
-  5:['gruyere','manchego','asiago','mascarpone','burrata','halloumi','edam','emmental','cotija','queso fresco'],
-  6:['roquefort','gorgonzola','stilton','comte','taleggio','pecorino','raclette','fontina','limburger','paneer','brick','wensleydale','red leicester','jarlsberg','oaxaca','chevre']}},
- {q:'Name a farm animal', t:{
-  1:['cow','pig','chicken'],
-  2:['horse','sheep','goat'],
-  3:['duck','rooster','donkey','turkey','cat','dog'],
-  4:['goose','rabbit','llama','lamb','bull','hen','mule'],
-  5:['alpaca','ox','pony','calf','piglet','mouse','barn cat','peacock'],
-  6:['guinea fowl','emu','ostrich','water buffalo','yak','quail','pigeon','bee','silkworm','ferret','partridge','pheasant']}},
- {q:'Name a hot drink', t:{
-  1:['coffee','tea','hot chocolate'],
-  2:['cocoa','latte','green tea'],
-  3:['cappuccino','espresso','chai','hot cider','herbal tea'],
-  4:['mocha','americano','matcha','apple cider','earl grey','hot lemon water','peppermint tea'],
-  5:['flat white','macchiato','chamomile','hot toddy','mulled wine','london fog','turmeric latte','oolong'],
-  6:['sbiten','atole','salep','yerba mate','glogg','masala chai','butter tea','champurrado','postum','barley tea','ginger tea','rooibos','horlicks','ovaltine']}},
- {q:'Name a bird', t:{
-  1:['eagle','robin','sparrow'],
-  2:['owl','crow','pigeon','parrot','hawk'],
-  3:['blue jay','cardinal','penguin','flamingo','duck','seagull','hummingbird','woodpecker'],
-  4:['falcon','ostrich','peacock','swan','raven','pelican','vulture','toucan','goose','finch'],
-  5:['heron','kingfisher','stork','crane','magpie','puffin','albatross','cockatoo','quail','wren','chickadee','mockingbird'],
-  6:['shoebill','cassowary','kiwi','kookaburra','lyrebird','osprey','nightingale','ibis','grouse','ptarmigan','frigatebird','kestrel','loon','sandpiper','starling','swift','tern','warbler','emu','condor']}},
- {q:'Name an herb or spice', t:{
-  1:['salt','pepper','basil'],
-  2:['oregano','cinnamon','garlic','parsley'],
-  3:['thyme','rosemary','paprika','cumin','ginger','mint'],
-  4:['cilantro','sage','dill','nutmeg','turmeric','chili powder','cayenne','bay leaf','vanilla'],
-  5:['coriander','cardamom','saffron','clove','tarragon','fennel','chives','allspice','anise','mustard seed'],
-  6:['sumac','za\'atar','fenugreek','marjoram','lemongrass','star anise','mace','juniper','lovage','asafoetida','galangal','annatto','grains of paradise','szechuan pepper','curry leaf','chervil']}},
- {q:'Name something you take camping', t:{
-  1:['tent','sleeping bag','flashlight'],
-  2:['food','water','matches','firewood'],
-  3:['lantern','cooler','bug spray','marshmallows','first aid kit','backpack'],
-  4:['camp stove','sleeping pad','compass','rope','knife','tarp','pillow','chair','map','lighter'],
-  5:['hatchet','water filter','headlamp','hammock','trekking poles','multitool','canteen','fire starter','air mattress','binoculars'],
-  6:['bear spray','paracord','mess kit','bivy sack','dutch oven','carabiner','mosquito net','trowel','guy lines','solar charger','ferro rod','camp shower','duct tape','satellite phone']}},
- {q:'Name a job people dream of as kids', t:{
-  1:['astronaut','doctor','firefighter'],
-  2:['teacher','police officer','vet','veterinarian'],
-  3:['pilot','singer','actor','athlete','scientist','professional athlete'],
-  4:['ballerina','race car driver','chef','artist','president','soccer player','dancer','nurse'],
-  5:['marine biologist','archaeologist','paleontologist','zookeeper','inventor','writer','pop star','game designer','youtuber'],
-  6:['stunt double','ice cream taster','lego designer','dinosaur hunter','pirate','knight','wizard','mermaid','train conductor','park ranger','cowboy','magician','superhero','clown']}},
- {q:'Name an insect', t:{
-  1:['ant','bee','fly'],
-  2:['butterfly','mosquito','spider','ladybug'],
-  3:['beetle','grasshopper','wasp','moth','cockroach','dragonfly','cricket'],
-  4:['caterpillar','firefly','termite','flea','bumblebee','praying mantis','tick','centipede'],
-  5:['cicada','hornet','aphid','earwig','stink bug','walking stick','silverfish','gnat','locust','weevil'],
-  6:['dung beetle','katydid','mayfly','lacewing','froghopper','antlion','damselfly','pill bug','tsetse fly','assassin bug','leafcutter ant','goliath beetle','luna moth','water strider','cochineal']}},
- {q:'Name a thing that is yellow', t:{
-  1:['banana','sun','lemon'],
-  2:['school bus','sunflower','corn','cheese'],
-  3:['taxi','duck','rubber duck','bee','butter','gold'],
-  4:['pineapple','canary','mustard','daffodil','egg yolk','highlighter','caution sign','pikachu'],
-  5:['post it note','tennis ball','dandelion','honey','bumblebee','banana peel','minion','traffic light','raincoat','saffron'],
-  6:['goldenrod','yield sign','yolk','turmeric','amber','sulfur','hazmat suit','pencil','buttercup','lemonade','ducky','custard','marigold','hard hat','spongebob']}},
- {q:'Name a color', t:{
-  1:['red','blue','green'],
-  2:['yellow','purple','orange','pink'],
-  3:['black','white','brown','gray'],
-  4:['teal','turquoise','magenta','gold','silver','maroon','navy','violet'],
-  5:['indigo','lavender','crimson','beige','coral','olive','mint','salmon','mustard','burgundy'],
-  6:['chartreuse','vermilion','periwinkle','cerulean','ochre','mauve','taupe','fuchsia','aquamarine','amber','scarlet','khaki','sepia','viridian','cobalt','ultramarine']}},
- {q:'Name a country in Asia', t:{
-  1:['china','japan','india'],
-  2:['south korea','thailand','vietnam'],
-  3:['indonesia','philippines','malaysia','singapore','pakistan','korea'],
-  4:['nepal','sri lanka','bangladesh','cambodia','mongolia','taiwan','saudi arabia','israel','iran','iraq'],
-  5:['laos','myanmar','kazakhstan','uzbekistan','jordan','lebanon','qatar','kuwait','oman','bhutan','north korea','afghanistan','united arab emirates'],
-  6:['kyrgyzstan','tajikistan','turkmenistan','brunei','maldives','timor leste','east timor','bahrain','yemen','syria','armenia','azerbaijan','georgia','palestine']}},
- {q:'Name a capital city', t:{
-  1:['london','paris','washington dc'],
-  2:['tokyo','rome','madrid','berlin'],
-  3:['moscow','beijing','ottawa','canberra','dublin','athens'],
-  4:['cairo','lisbon','vienna','oslo','stockholm','amsterdam','brasilia','mexico city','seoul','bangkok'],
-  5:['helsinki','warsaw','prague','budapest','wellington','nairobi','buenos aires','santiago','hanoi','manila','copenhagen','brussels'],
-  6:['ulaanbaatar','reykjavik','tashkent','astana','kathmandu','thimphu','vaduz','ljubljana','bratislava','tbilisi','yerevan','abuja','pretoria','suva','apia','port moresby']}},
- {q:'Name something in a classroom', t:{
-  1:['desk','chair','teacher'],
-  2:['whiteboard','pencil','book','blackboard'],
-  3:['student','pen','paper','computer','backpack','chalk'],
-  4:['eraser','ruler','globe','poster','projector','notebook','crayons','clock'],
-  5:['stapler','glue','scissors','bookshelf','marker','calculator','bulletin board','pencil sharpener','smartboard'],
-  6:['protractor','compass','abacus','overhead projector','hall pass','cubby','easel','flashcards','atlas','beaker','terrarium','class hamster']}},
- {q:'Name a tool', t:{
-  1:['hammer','screwdriver','wrench'],
-  2:['saw','drill','pliers'],
-  3:['tape measure','level','shovel','axe','ladder'],
-  4:['chisel','crowbar','clamp','file','sander','utility knife','allen key','socket wrench'],
-  5:['hacksaw','mallet','vise','trowel','plane','wire cutters','stud finder','caulking gun','ratchet'],
-  6:['awl','adze','auger','spokeshave','jigsaw','angle grinder','tin snips','bolt cutters','drawknife','tamper','reamer','pry bar','torque wrench','pipe wrench']}},
- {q:'Name a tree', t:{
-  1:['oak','pine','maple'],
-  2:['palm','birch','willow'],
-  3:['apple','cherry','cedar','spruce','elm'],
-  4:['redwood','fir','ash','walnut','magnolia','sequoia','aspen','poplar'],
-  5:['sycamore','beech','dogwood','eucalyptus','cypress','juniper','chestnut','hickory','olive','mahogany'],
-  6:['baobab','ginkgo','larch','alder','hornbeam','yew','acacia','banyan','tamarack','hawthorn','linden','rowan','catalpa','monkey puzzle','jacaranda','bristlecone pine']}},
- {q:'Name a gemstone', t:{
-  1:['diamond','ruby','emerald'],
-  2:['sapphire','pearl','amethyst'],
-  3:['topaz','opal','jade','turquoise'],
-  4:['garnet','aquamarine','onyx','quartz','obsidian','peridot'],
-  5:['citrine','moonstone','lapis lazuli','tanzanite','tourmaline','agate','jasper','malachite'],
-  6:['alexandrite','spinel','morganite','kunzite','iolite','chrysoprase','sunstone','labradorite','carnelian','bloodstone','zircon','tigers eye','amber','chalcedony']}},
- {q:'Name a pasta shape', t:{
-  1:['spaghetti','penne','macaroni'],
-  2:['fettuccine','lasagna','ravioli'],
-  3:['linguine','rigatoni','tortellini','angel hair','bowtie','farfalle'],
-  4:['fusilli','ziti','gnocchi','orzo','rotini','shells','vermicelli'],
-  5:['bucatini','cavatappi','orecchiette','pappardelle','tagliatelle','manicotti','capellini','campanelle'],
-  6:['strozzapreti','casarecce','gemelli','radiatori','mafaldine','trofie','bigoli','garganelli','cavatelli','conchiglie','lumache','paccheri','fregola']}},
- {q:'Name an animal you see at the zoo', t:{
-  1:['lion','elephant','giraffe'],
-  2:['monkey','tiger','zebra','bear'],
-  3:['penguin','gorilla','hippo','rhino','snake','kangaroo'],
-  4:['panda','flamingo','crocodile','otter','sloth','cheetah','leopard','seal','alligator'],
-  5:['meerkat','lemur','red panda','orangutan','koala','peacock','tortoise','camel','wolf','chimpanzee'],
-  6:['okapi','tapir','capybara','aardvark','fossa','binturong','echidna','wombat','gharial','cassowary','anteater','pangolin','komodo dragon','axolotl']}},
- {q:'Name a card game', t:{
-  1:['poker','solitaire','uno'],
-  2:['go fish','blackjack','war'],
-  3:['hearts','rummy','crazy eights','spades','old maid'],
-  4:['bridge','euchre','gin rummy','snap','cribbage','spoons'],
-  5:['canasta','pinochle','slapjack','phase 10','skip bo','president','cheat','speed'],
-  6:['whist','bezique','piquet','sheepshead','egyptian ratscrew','palace','durak','scopa','briscola','spit','golf','nertz','oh hell']}},
- {q:'Name something you see in the sky', t:{
-  1:['clouds','sun','moon'],
-  2:['stars','birds','airplane'],
-  3:['rainbow','kite','helicopter','lightning'],
-  4:['balloon','hot air balloon','satellite','comet','drone','fireworks'],
-  5:['shooting star','blimp','meteor','aurora','constellation','hang glider','eclipse'],
-  6:['milky way','weather balloon','iss','space station','northern lights','contrail','parachute','zeppelin','supermoon','halo','planet','venus']}},
- {q:'Name an item of clothing', t:{
-  1:['shirt','pants','shoes'],
-  2:['socks','hat','dress','jacket'],
-  3:['shorts','sweater','skirt','coat','jeans','t shirt'],
-  4:['scarf','gloves','hoodie','belt','tie','boots','vest','pajamas'],
-  5:['cardigan','blazer','leggings','mittens','overalls','tank top','beanie','raincoat','sandals'],
-  6:['poncho','cravat','cummerbund','bolero','dungarees','waistcoat','ascot','kimono','sarong','turtleneck','culottes','petticoat','cape','fedora']}},
- {q:'Name a kind of soup', t:{
-  1:['chicken noodle','tomato'],
-  2:['vegetable','minestrone','clam chowder'],
-  3:['french onion','broccoli cheddar','chicken soup','potato','miso'],
-  4:['lentil','split pea','butternut squash','pho','ramen','gumbo','tortilla'],
-  5:['gazpacho','bisque','wonton','matzo ball','hot and sour','borscht','chowder','mushroom'],
-  6:['pozole','avgolemono','mulligatawny','tom yum','bouillabaisse','caldo verde','laksa','menudo','cioppino','goulash','vichyssoise','congee','sancocho']}},
- {q:'Name a sea creature', t:{
-  1:['fish','shark','dolphin'],
-  2:['whale','octopus','crab'],
-  3:['jellyfish','starfish','seahorse','squid','lobster','turtle'],
-  4:['stingray','eel','clam','oyster','shrimp','sea urchin','orca','walrus'],
-  5:['manta ray','barracuda','pufferfish','anglerfish','narwhal','manatee','cuttlefish','sea cucumber','hammerhead shark'],
-  6:['nudibranch','blobfish','dugong','isopod','chiton','sea pig','vampire squid','leafy seadragon','coelacanth','mantis shrimp','goblin shark','anemone','krill','plankton']}},
- {q:'Name a school subject', t:{
-  1:['math','english','science'],
-  2:['history','art','gym'],
-  3:['music','geography','biology','physical education','spanish'],
-  4:['chemistry','physics','french','drama','computer science','social studies'],
-  5:['economics','psychology','algebra','geometry','literature','health','woodworking','band'],
-  6:['calculus','philosophy','latin','home economics','civics','trigonometry','astronomy','sociology','statistics','geology','shop','debate','ceramics']}},
- {q:'Name something cold', t:{
-  1:['ice','snow','ice cream'],
-  2:['winter','freezer','popsicle'],
-  3:['iceberg','refrigerator','snowman','cold drink','ice cube'],
-  4:['antarctica','glacier','slushie','frost','hail','milkshake','air conditioning','igloo'],
-  5:['the arctic','penguin','permafrost','dry ice','icicle','cold shower','gelato','frostbite'],
-  6:['liquid nitrogen','absolute zero','tundra','cryotherapy','polar vortex','siberia','ice bath','hockey rink','deep space','avalanche','windchill']}},
- {q:'Name a mode of transportation', t:{
-  1:['car','bus','plane'],
-  2:['train','bike','boat'],
-  3:['motorcycle','truck','subway','taxi','helicopter','scooter'],
-  4:['ferry','tram','van','skateboard','ship','jet','canoe'],
-  5:['hot air balloon','rickshaw','segway','snowmobile','kayak','trolley','gondola','moped','sailboat'],
-  6:['zeppelin','hovercraft','unicycle','dogsled','funicular','tuk tuk','hydrofoil','monorail','dirigible','catamaran','zipline','pogo stick','hang glider','camel']}}
+ {q:"Name a fruit", t:{
+  1:["apple","banana"],
+  2:["grape","strawberry","watermelon","mango"],
+  3:["pineapple","peach","cherry","blueberry","kiwi","lemon","raspberry","plum"],
+  4:["apricot","fig","pomegranate","grapefruit","nectarine","lime","cantaloupe","blackberry","coconut","papaya","avocado","tangerine"],
+  5:["dragon fruit","passion fruit","lychee","guava","persimmon","date","starfruit","honeydew","cranberry","clementine","mulberry","apricots","blood orange","kiwifruit","satsuma"],
+  6:["rambutan","durian","jackfruit","kumquat","quince","loquat","soursop","gooseberry","elderberry","feijoa","tamarind","longan","plantain","boysenberry","currant","blackcurrant","redcurrant","ackee","salak","cherimoya","mangosteen","pawpaw","ugli fruit","physalis","medlar","jujube","miracle fruit","breadfruit","custard apple"],
+ }},
+ {q:"Name something in a kitchen", t:{
+  1:["fridge","refrigerator","sink","stove"],
+  2:["microwave","knife","spoon","fork","plate","table","pot","pan"],
+  3:["toaster","kettle","cup","bowl","cutting board","dishwasher","blender","glass","cupboard","mug","food","dishes","counter","cabinet","drawer","bin"],
+  4:["spatula","whisk","ladle","colander","freezer","grater","can opener","tongs","apron","tea towel","frying pan","saucepan","chair","pantry","spices","utensils","napkins","paper towels","dish soap","sponge","stool","towel"],
+  5:["rolling pin","peeler","sieve","corkscrew","measuring cup","mixer","garlic press","oven mitt","tray","wok","strainer","chopping board","coffee maker","coffee machine","air fryer","slow cooker","rice cooker","food processor","baking sheet","tupperware","foil","cling film","plastic wrap","oven gloves","juicer","tea pot"],
+  6:["mandoline","zester","ramekin","trivet","mortar and pestle","melon baller","pastry brush","skimmer","ricer","salamander","bain marie","cake tin","egg timer","splatter guard","pizza stone","baster","pressure cooker","stand mixer","immersion blender","egg cup","butter dish","gravy boat","cookie cutter","funnel","ice cube tray","pepper grinder","salt shaker","spice rack","knife block","dish rack","range hood"],
+ }},
+ {q:"Name a pizza topping", t:{
+  1:["pepperoni"],
+  2:["mushroom","sausage","ham"],
+  3:["bacon","olive","pineapple","pepper","chicken","tomato","green pepper","bell pepper"],
+  4:["spinach","anchovy","salami","jalapeno","garlic","basil","beef","ground beef","extra cheese","mozzarella","red onion","red pepper","ground sausage","italian sausage"],
+  5:["prosciutto","feta","artichoke","sun dried tomato","arugula","chorizo","goat cheese","ricotta","meatball","shrimp","banana pepper","buffalo chicken","bbq chicken","parmesan","tomato sauce","oregano"],
+  6:["capers","truffle","egg","pesto","clams","broccoli rabe","pancetta","hot honey","nduja","burrata","eggplant","zucchini","corn","potato","fennel","rocket","prawns","tuna","pepperoncini","giardiniera","soppressata","guanciale","fig jam","caramelized onion","blue cheese","gorgonzola","smoked salmon","kebab meat","doner meat"],
+ }},
+ {q:"Name a dog breed", t:{
+  1:["labrador","golden retriever"],
+  2:["poodle","bulldog","beagle","chihuahua"],
+  3:["pug","dachshund","boxer","rottweiler","border collie","pit bull","french bulldog","corgi","labrador retriever","collie"],
+  4:["dalmatian","doberman","great dane","shih tzu","pomeranian","saint bernard","greyhound","cocker spaniel","terrier","jack russell","sausage dog","yorkshire terrier","yorkie","staffy","staffordshire bull terrier","spaniel","labradoodle","goldendoodle","chow chow"],
+  5:["schnauzer","akita","shiba inu","bernese mountain dog","samoyed","whippet","basset hound","bloodhound","maltese","bichon frise","australian shepherd","mastiff","newfoundland","king charles spaniel","cavalier king charles spaniel","irish setter","pointer","springer spaniel","west highland terrier","westie","boston terrier","havanese","cavoodle","cockapoo","malamute"],
+  6:["vizsla","weimaraner","borzoi","saluki","basenji","leonberger","papillon","keeshond","xoloitzcuintli","komondor","puli","affenpinscher","otterhound","azawakh","pharaoh hound","cane corso","lhasa apso","pekingese","shetland sheepdog","sheltie","rhodesian ridgeback","bull terrier","italian greyhound","dogo argentino","belgian malinois","kelpie","blue heeler","australian cattle dog","bernedoodle","brittany","coton de tulear","english setter","great pyrenees","irish wolfhound","norwegian elkhound","schipperke"],
+ }},
+ {q:"Name a country in Europe", t:{
+  1:["france","germany"],
+  2:["spain","england","united kingdom","greece"],
+  3:["netherlands","sweden","norway","switzerland","poland","ireland","austria","belgium","uk","great britain"],
+  4:["denmark","finland","iceland","croatia","czech republic","hungary","scotland","ukraine","romania","russia","czechia"],
+  5:["slovakia","slovenia","estonia","latvia","lithuania","serbia","bulgaria","albania","luxembourg","malta","cyprus","turkey","monaco"],
+  6:["moldova","montenegro","north macedonia","macedonia","bosnia and herzegovina","bosnia","andorra","liechtenstein","san marino","vatican city","vatican","kosovo","belarus","armenia","georgia","azerbaijan","faroe islands","gibraltar"],
+ }},
+ {q:"Name a musical instrument", t:{
+  1:["guitar","piano"],
+  2:["violin","flute","trumpet"],
+  3:["cello","clarinet","trombone","harp","bass","ukulele","keyboard","drum","bass guitar"],
+  4:["oboe","banjo","harmonica","accordion","tuba","viola","xylophone","mandolin","organ","recorder","maracas","cymbals","acoustic guitar","snare drum"],
+  5:["bassoon","french horn","sitar","bagpipes","marimba","double bass","tambourine","triangle","piccolo","synthesizer","bongos","djembe","cornet","euphonium","steel drum","conga","cowbell","harpsichord","timpani","bell"],
+  6:["theremin","didgeridoo","hurdy gurdy","glockenspiel","zither","balalaika","erhu","kalimba","ocarina","lute","shamisen","vibraphone","melodica","concertina","castanets","koto","pan flute","autoharp","lyre","dulcimer","bouzouki","mbira","sousaphone","flugelhorn","oud","tabla","guzheng","washboard","jaw harp","kazoo","slide whistle"],
+ }},
+ {q:"Name an ice cream flavor", t:{
+  1:["vanilla"],
+  2:["strawberry","mint chocolate chip"],
+  3:["cookie dough","caramel","coffee","rocky road","pistachio","mint","chocolate chip"],
+  4:["neapolitan","butter pecan","salted caramel","mango","banana","bubblegum","cherry","peanut butter","raspberry","lemon sorbet","moose tracks","birthday cake"],
+  5:["rum raisin","matcha","green tea","lemon","coconut","maple walnut","tiramisu","black raspberry","fudge","hokey pokey","cotton candy","praline","hazelnut","ferrero rocher","toffee","honeycomb","cherry garcia"],
+  6:["spumoni","lavender","earl grey","ube","black sesame","stracciatella","cardamom","ginger","durian","licorice","horchata","taro","red bean","mochi","pumpkin spice","eggnog","rose","saffron","blue moon","superman","tutti frutti","peppermint","grape","peach","avocado","olive oil","goat cheese"],
+ }},
+ {q:"Name a sport", t:{
+  1:["soccer","football"],
+  2:["baseball","tennis","hockey"],
+  3:["swimming","volleyball","cricket","rugby","boxing","running","american football"],
+  4:["badminton","skiing","cycling","wrestling","gymnastics","skateboarding","surfing","track and field","table tennis","ping pong","softball","bowling","darts","mma","martial arts"],
+  5:["fencing","rowing","archery","lacrosse","snowboarding","judo","karate","handball","water polo","diving","ice skating","figure skating","climbing","rock climbing","weightlifting","powerlifting","equestrian","horse racing","motocross","skating","sailing"],
+  6:["curling","biathlon","pentathlon","squash","polo","luge","bobsled","bobsleigh","sepak takraw","hurling","netball","pickleball","ultimate frisbee","triathlon","sumo","taekwondo","racquetball","kabaddi","orienteering","speed skating","skeleton","synchronized swimming","trampoline","water skiing","windsurfing","kitesurfing","bmx","parkour","cheerleading","dodgeball","disc golf","croquet","bocce","shot put","javelin","pole vault","gaelic football","aussie rules","afl","jai alai"],
+ }},
+ {q:"Name something at the beach", t:{
+  1:["sand","water"],
+  2:["umbrella","towel","waves","shells"],
+  3:["sunscreen","swimsuit","crab","seagull","ball","beach ball","ocean","people","rocks","fish","kids"],
+  4:["sandcastle","surfboard","lifeguard","cooler","flip flops","volleyball net","bucket","kite","boat","sunglasses","hat","chairs","birds","dog","shovel","spade","palm tree","swimmers","esky"],
+  5:["boardwalk","jellyfish","starfish","driftwood","snorkel","tide pool","pier","seaweed","beach chair","frisbee","dunes","sun hat","beach towel","ice cream","surfer","lifeguard tower","sand dollar","pebbles","coral","wetsuit","boogie board"],
+  6:["sea glass","cabana","jetty","sandpiper","windbreak","metal detector","buoy","tiki bar","hermit crab","parasail","groyne","kelp","barnacle","shipwreck","beach umbrella","tan lines","sunburn","beach bag","beach hut","pelican","washed up jellyfish","message in a bottle","beach volleyball court","sandflies","lighthouse","rock pool","changing rooms"],
+ }},
+ {q:"Name a vegetable", t:{
+  1:["carrot","potato"],
+  2:["tomato","onion","lettuce","corn"],
+  3:["cucumber","spinach","pepper","celery","cauliflower","green bean","cabbage","bell pepper","capsicum"],
+  4:["zucchini","asparagus","eggplant","beet","radish","sweet potato","mushroom","kale","pumpkin","squash","garlic","courgette","aubergine","beetroot","peas","green beans","sweetcorn"],
+  5:["brussels sprout","leek","artichoke","turnip","parsnip","bok choy","okra","arugula","swiss chard","shallot","butternut squash","ginger","snow pea","sugar snap pea","cherry tomato","spring onion","green onion","scallion","chard"],
+  6:["kohlrabi","fennel","rutabaga","endive","watercress","celeriac","daikon","jicama","romanesco","cassava","taro","chayote","sorrel","salsify","tomatillo","radicchio","swede","marrow","pak choi","mustard greens","collard greens","turnip greens","edamame","bamboo shoots","water chestnut","lotus root","artichoke heart","rocket","samphire"],
+ }},
+ {q:"Name a board game", t:{
+  1:["monopoly"],
+  2:["checkers","scrabble","clue"],
+  3:["candy land","sorry","battleship","life","the game of life","trivial pursuit","connect four","cluedo"],
+  4:["catan","settlers of catan","chutes and ladders","snakes and ladders","backgammon","yahtzee","operation","jenga","guess who","twister","dominoes","mouse trap"],
+  5:["ticket to ride","pandemic","carcassonne","stratego","trouble","parcheesi","mancala","othello","reversi","pictionary","boggle","mastermind","risk legacy","sequence","rummikub","apples to apples","taboo","cranium","ludo","chinese checkers"],
+  6:["azul","wingspan","gloomhaven","codenames","splendor","terraforming mars","root","dominion","seven wonders","shogi","agricola","betrayal at house on the hill","twilight imperium","hive","patchwork","everdell","scythe","spirit island","brass","ark nova","cascadia","ticket to ride europe","dixit","mysterium","king of tokyo","love letter","sushi go","exploding kittens","catan junior","blokus","qwirkle","sagrada","onitama"],
+ }},
+ {q:"Name something in a bathroom", t:{
+  1:["toilet","sink"],
+  2:["bathtub","mirror","towel","soap"],
+  3:["toothpaste","shampoo","toilet paper","faucet","bath mat","razor","bath","tap","towels"],
+  4:["conditioner","hairdryer","plunger","scale","shower curtain","hand towel","lotion","deodorant","floss","body wash","hairbrush","comb","tiles","cabinet","bin","trash can","window","light","candles","makeup"],
+  5:["loofah","bath bomb","medicine cabinet","air freshener","toilet brush","cotton swab","mouthwash","tweezers","bathrobe","hamper","q tips","cotton balls","shaving cream","hair gel","towel rack","toilet seat","shower head","drain","face wash","moisturizer","nail polish","perfume","cologne","hair dryer","scales"],
+  6:["bidet","exhaust fan","shower caddy","pumice stone","epsom salt","squeegee","soap dish","shower cap","heated towel rail","rubber duck","nail clippers","vanity","toilet roll holder","plug","loo","grout","mold","spider","magazine","reading material","bath salts","bath toys","shower gel","toothbrush holder","soap dispenser","face towel","wash cloth","flannel","first aid kit","hair straightener","curling iron","contact lenses"],
+ }},
+ {q:"Name a breakfast food", t:{
+  1:["eggs","cereal"],
+  2:["bacon","toast","waffles"],
+  3:["sausage","bagel","yogurt","fruit","muffin","french toast","hash browns","porridge","egg"],
+  4:["croissant","granola","smoothie","omelette","grits","donut","crepes","scrambled eggs","fried egg","beans","baked beans","coffee","orange juice","jam on toast","peanut butter toast","muesli","weetabix","cornflakes"],
+  5:["breakfast burrito","avocado toast","biscuits and gravy","english muffin","scone","frittata","quiche","cinnamon roll","danish","breakfast sandwich","egg sandwich","boiled egg","poached egg","fruit salad","overnight oats","protein shake","bacon sandwich","full english","fry up","crumpet","breakfast bar"],
+  6:["shakshuka","congee","eggs benedict","huevos rancheros","kedgeree","chilaquiles","natto","miso soup","black pudding","dosa","acai bowl","lox","kippers","croque madame","bubble and squeak","hash","corned beef hash","breakfast pizza","breakfast taco","chia pudding","idli","paratha","roti","dim sum","pho","turkish breakfast","bircher muesli","soldiers","eggy bread","scotch pancakes","drop scones","johnnycakes"],
+ }},
+ {q:"Name a superhero", t:{
+  1:["superman","batman"],
+  2:["wonder woman","iron man","hulk"],
+  3:["thor","flash","black panther","wolverine","aquaman","black widow","the flash"],
+  4:["green lantern","doctor strange","deadpool","ant man","daredevil","hawkeye","supergirl","robin","batgirl","spider gwen","miles morales","groot","rocket raccoon","gamora"],
+  5:["green arrow","scarlet witch","vision","cyborg","storm","shazam","falcon","nightwing","she hulk","captain marvel","starlord","loki","thor odinson","war machine","winter soldier","bucky","punisher","ghost rider","wasp","beast","cyclops","jean grey","professor x","gambit","nick fury","hawkgirl"],
+  6:["moon knight","blue beetle","martian manhunter","silver surfer","booster gold","jessica jones","luke cage","invincible","hellboy","the tick","rorschach","omni man","spawn","zatanna","plastic man","doctor manhattan","iron fist","static shock","blade","venom","morbius","black canary","huntress","question","red tornado","firestorm","atom","elongated man","doctor fate","swamp thing","hancock","megamind","the incredibles","mr incredible","elastigirl","captain underpants"],
+ }},
+ {q:"Name a US state", t:{
+  1:["california","texas"],
+  2:["florida","washington","ohio"],
+  3:["arizona","colorado","nevada","michigan","oregon","illinois","virginia"],
+  4:["alaska","hawaii","utah","montana","tennessee","north carolina","massachusetts","new jersey","minnesota"],
+  5:["idaho","kansas","kentucky","oklahoma","iowa","alabama","louisiana","maine","arkansas","missouri","indiana","south carolina","maryland","new mexico"],
+  6:["wyoming","vermont","delaware","north dakota","south dakota","rhode island","nebraska","west virginia","new hampshire"],
+ }},
+ {q:"Name a type of cheese", t:{
+  1:["cheddar"],
+  2:["swiss","parmesan","american"],
+  3:["brie","feta","gouda","blue cheese","cream cheese","pepper jack","cheese slice"],
+  4:["goat cheese","camembert","ricotta","colby jack","muenster","havarti","monterey jack","string cheese","mild cheddar","sharp cheddar","red leicester","swiss cheese","cottage cheese"],
+  5:["gruyere","manchego","asiago","burrata","halloumi","edam","emmental","cotija","queso fresco","boursin","philadelphia","goats cheese","stilton","brie de meaux","double gloucester","port salut","babybel cheese","laughing cow","velveeta"],
+  6:["roquefort","gorgonzola","comte","taleggio","pecorino","raclette","fontina","limburger","paneer","brick","wensleydale","jarlsberg","oaxaca","chevre","pecorino romano","grana padano","provoleta","caerphilly","red windsor","sage derby","cornish yarg","epoisses","munster","reblochon","morbier","tete de moine","scamorza","provola","burrata di bufala","casu marzu","gjetost","brunost"],
+ }},
+ {q:"Name a farm animal", t:{
+  1:["cow","pig"],
+  2:["horse","sheep"],
+  3:["duck","rooster","donkey","turkey","cat","dog","chick"],
+  4:["goose","rabbit","llama","bull","hen","mule","calf","piglet","pony","foal"],
+  5:["alpaca","ox","mouse","barn cat","peacock","ducks","geese","turkeys","sheepdog","billy goat","ram","ewe","sow","boar","stallion","mare","chickens","bees"],
+  6:["guinea fowl","emu","ostrich","water buffalo","yak","quail","pigeon","silkworm","ferret","partridge","pheasant","highland cow","shetland pony","clydesdale","miniature pig","pot bellied pig","angora goat","merino sheep","barn owl","rat","farm dog","working dog","cattle dog","draft horse","buffalo","bison"],
+ }},
+ {q:"Name a hot drink", t:{
+  1:["coffee","tea"],
+  2:["cocoa","latte"],
+  3:["cappuccino","espresso","chai","hot cider","herbal tea","hot cocoa"],
+  4:["americano","matcha","apple cider","earl grey","hot lemon water","peppermint tea","chai latte","flat white","hot milk","warm milk","english breakfast tea","black tea","lemon tea","honey and lemon"],
+  5:["macchiato","chamomile","hot toddy","mulled wine","london fog","turmeric latte","oolong","hot chai","irish coffee","long black","cortado","white tea","mint tea","rooibos","decaf coffee","hot apple juice","bone broth","broth"],
+  6:["sbiten","atole","salep","yerba mate","glogg","masala chai","butter tea","champurrado","postum","barley tea","horlicks","ovaltine","milo","hot vimto","bovril","miso soup","sake","hot buttered rum","mulled cider","turkish coffee","vietnamese coffee","affogato","babyccino","golden milk","hot blackcurrant","lemsip","honey water","jasmine tea","genmaicha","pu erh tea","tulsi tea"],
+ }},
+ {q:"Name a bird", t:{
+  1:["eagle","robin"],
+  2:["owl","crow","pigeon","parrot"],
+  3:["blue jay","cardinal","penguin","flamingo","duck","seagull","hummingbird","woodpecker","chicken","dove"],
+  4:["falcon","ostrich","peacock","raven","pelican","vulture","toucan","goose","finch","turkey","budgie","parakeet","cockatiel","magpie","kingfisher","blackbird","bald eagle","emu"],
+  5:["heron","stork","crane","puffin","albatross","cockatoo","quail","wren","chickadee","mockingbird","canary","nightingale","ibis","hoopoe","jay","starling","swallow","swift","tern","osprey","kestrel","buzzard","condor","roadrunner","macaw","lovebird","lorikeet","myna","partridge","pheasant"],
+  6:["shoebill","cassowary","kookaburra","lyrebird","grouse","ptarmigan","frigatebird","loon","sandpiper","warbler","nuthatch","treecreeper","dunnock","yellowhammer","goldfinch","bullfinch","chaffinch","skylark","lapwing","curlew","oystercatcher","avocet","bittern","cormorant","gannet","guillemot","razorbill","kittiwake","fulmar","petrel","shearwater","secretary bird","hornbill","quetzal","bird of paradise","tawny owl","barn owl","snowy owl","harpy eagle","peregrine falcon","goshawk","red kite","turaco","weaver bird","potoo","oilbird","hoatzin","kakapo","takahe","rhea"],
+ }},
+ {q:"Name an herb or spice", t:{
+  1:["salt","pepper"],
+  2:["oregano","cinnamon","garlic"],
+  3:["thyme","rosemary","paprika","cumin","ginger","mint","chili","chilli"],
+  4:["cilantro","sage","dill","nutmeg","turmeric","chili powder","cayenne","bay leaf","vanilla","garlic powder","onion powder","curry powder","italian seasoning","red pepper flakes","chili flakes"],
+  5:["cardamom","saffron","clove","tarragon","fennel","chives","allspice","anise","mustard seed","white pepper","smoked paprika","garam masala","five spice","herbes de provence","celery salt","poppy seed","sesame seed","caraway","sea salt","peppercorn","cloves","mixed herbs"],
+  6:["sumac","za'atar","fenugreek","marjoram","star anise","mace","juniper","lovage","asafoetida","galangal","annatto","grains of paradise","szechuan pepper","curry leaf","chervil","epazote","shiso","nigella","ajwain","amchur","kaffir lime leaf","makrut lime","wasabi","horseradish","harissa","ras el hanout","berbere","dukkah","furikake","togarashi","old bay","file powder","savory","hyssop","borage","angelica","bay leaves","vanilla bean","long pepper","pink peppercorn"],
+ }},
+ {q:"Name something you take camping", t:{
+  1:["tent","sleeping bag"],
+  2:["food","water","matches"],
+  3:["lantern","cooler","bug spray","marshmallows","first aid kit","backpack","torch","lighter","snacks"],
+  4:["camp stove","sleeping pad","compass","rope","knife","tarp","pillow","chair","map","camping chair","pots and pans","clothes","jacket","boots","hiking boots","sunscreen","toilet paper","phone","water bottle","esky"],
+  5:["hatchet","water filter","headlamp","hammock","trekking poles","multitool","canteen","fire starter","air mattress","binoculars","axe","pocket knife","swiss army knife","gas stove","portable charger","power bank","camp table","tent pegs","ground sheet","deck of cards","fishing rod","bug repellent","insect repellent","thermal underwear","beanie","gloves"],
+  6:["bear spray","paracord","mess kit","bivy sack","dutch oven","carabiner","mosquito net","trowel","guy lines","solar charger","ferro rod","camp shower","duct tape","satellite phone","gps","emergency beacon","epirb","flint and steel","tinder","kindling","camping mattress","self inflating mat","jetboil","spork","billy can","gaiters","waders","bear canister","whistle","signal mirror","space blanket","emergency blanket","water purification tablets","walkie talkies","dry bag","tent footprint","mallet","camp oven","tripod grill","marshmallow sticks"],
+ }},
+ {q:"Name a job people dream of as kids", t:{
+  1:["astronaut","doctor"],
+  2:["teacher","police officer","vet"],
+  3:["pilot","singer","actor","athlete","scientist","professional athlete","footballer","soccer player","fireman"],
+  4:["ballerina","race car driver","chef","artist","president","dancer","musician","rock star","movie star","builder","engineer","princess","football player","basketball player"],
+  5:["marine biologist","archaeologist","paleontologist","zookeeper","inventor","writer","pop star","game designer","youtuber","author","fashion designer","olympian","gamer","streamer","pro gamer","influencer","photographer","film director","director","spy","detective","army soldier","soldier","surgeon","farmer"],
+  6:["stunt double","ice cream taster","lego designer","dinosaur hunter","pirate","knight","wizard","mermaid","train conductor","park ranger","cowboy","magician","superhero","clown","ninja","dragon trainer","toy tester","candy taster","chocolatier","video game tester","f1 driver","fighter pilot","deep sea diver","treasure hunter","explorer","storm chaser","volcanologist","ethical hacker","roller coaster designer","imagineer","stuntman","acrobat","circus performer","puppeteer","voice actor","animator","beekeeper","dog walker","professional surfer"],
+ }},
+ {q:"Name an insect", t:{
+  1:["ant","bee"],
+  2:["butterfly","mosquito","spider"],
+  3:["beetle","grasshopper","wasp","moth","cockroach","dragonfly","cricket","bug"],
+  4:["caterpillar","firefly","termite","flea","bumblebee","praying mantis","tick","centipede","millipede","worm","maggot","housefly","hornet","gnat"],
+  5:["cicada","aphid","earwig","stink bug","walking stick","silverfish","locust","weevil","fruit fly","horsefly","daddy long legs","june bug","ladybug beetle","midge","sandfly","black widow","tarantula","scorpion","glow worm","stick insect","leaf insect","pill bug","woodlouse"],
+  6:["dung beetle","katydid","mayfly","lacewing","froghopper","antlion","damselfly","tsetse fly","assassin bug","leafcutter ant","goliath beetle","luna moth","water strider","cochineal","cicada killer","velvet ant","tiger beetle","bombardier beetle","rhinoceros beetle","stag beetle","hercules beetle","atlas moth","s head moth","monarch butterfly","swallowtail","fire ant","bullet ant","army ant","carpenter ant","carpenter bee","mason bee","leafcutter bee","hoverfly","robber fly","crane fly","springtail","thrips","psyllid","scale insect","mealybug","bed bug","louse","botfly","screwworm","mole cricket","jerusalem cricket","weta"],
+ }},
+ {q:"Name a thing that is yellow", t:{
+  1:["banana","sun"],
+  2:["school bus","sunflower","corn"],
+  3:["taxi","duck","rubber duck","bee","butter","gold","daffodil"],
+  4:["pineapple","canary","mustard","egg yolk","highlighter","caution sign","pikachu","banana peel","lemonade","sponge","post it note","sticky note","smiley face","sunshine"],
+  5:["tennis ball","dandelion","bumblebee","minion","traffic light","raincoat","saffron","corn on the cob","squash","butternut squash","mango","rubber ducky","caution tape","taxi cab","lego head","emoji","pac man","big bird","tweety bird","winnie the pooh","simpsons","homer simpson","custard","margarine"],
+  6:["goldenrod","yield sign","yolk","turmeric","amber","sulfur","hazmat suit","pencil","buttercup","ducky","marigold","hard hat","spongebob","canola field","wattle","golden retriever","labrador","sand","hay","straw","wheat","corn field","saffron rice","turmeric latte","gold bar","trophy","medal","crown","sweetcorn","bumble bee","wasp","goldfinch","canary bird","yellow submarine","yellow brick road","sunflower field","forsythia","tulip","freesia","yellow pepper","banana split","lemon meringue pie","custard tart","cheddar","american cheese","omelette","scrambled eggs","french fries","fries","chips","pasta","olive oil","beer"],
+ }},
+ {q:"Name a color", t:{
+  1:["red","blue"],
+  2:["yellow","purple","orange"],
+  3:["black","white","brown","gray"],
+  4:["teal","turquoise","magenta","gold","silver","maroon","navy","violet","cyan","lime","hot pink","light blue","dark blue","sky blue"],
+  5:["indigo","lavender","crimson","beige","coral","olive","mint","salmon","mustard","burgundy","tan","cream","ivory","charcoal","rose","peach","plum","rust","emerald","sapphire","ruby","bronze","copper","lilac","forest green","royal blue","navy blue"],
+  6:["chartreuse","vermilion","periwinkle","cerulean","ochre","mauve","taupe","fuchsia","aquamarine","amber","scarlet","khaki","sepia","viridian","cobalt","ultramarine","puce","ecru","eggshell","bone","vantablack","gunmetal","slate","heliotrope","celadon","malachite","carmine","cadmium","prussian blue","tiffany blue","millennial pink","safety orange","international orange","razzmatazz","burnt sienna","raw umber","gamboge","falu red","feldgrau","glaucous","wisteria","thistle","orchid","byzantium","amaranth","wine","oxblood","seafoam","pistachio"],
+ }},
+ {q:"Name a country in Asia", t:{
+  1:["china","japan"],
+  2:["south korea","thailand"],
+  3:["indonesia","philippines","malaysia","singapore","pakistan","korea"],
+  4:["nepal","sri lanka","bangladesh","cambodia","mongolia","taiwan","saudi arabia","israel","iran","iraq","turkey","dubai"],
+  5:["laos","myanmar","kazakhstan","uzbekistan","jordan","lebanon","qatar","kuwait","oman","bhutan","north korea","afghanistan","united arab emirates","burma","hong kong","macau"],
+  6:["kyrgyzstan","tajikistan","turkmenistan","brunei","maldives","timor leste","east timor","bahrain","yemen","syria","armenia","azerbaijan","georgia","palestine"],
+ }},
+ {q:"Name a capital city", t:{
+  1:["london","paris"],
+  2:["tokyo","rome","madrid"],
+  3:["moscow","beijing","ottawa","canberra","dublin","athens"],
+  4:["cairo","lisbon","vienna","oslo","stockholm","amsterdam","brasilia","mexico city","seoul","bangkok","delhi","new delhi","singapore"],
+  5:["helsinki","warsaw","prague","budapest","nairobi","buenos aires","santiago","hanoi","manila","copenhagen","brussels","bern","jakarta","kuala lumpur","lima","bogota","havana","kiev","kyiv","ankara","baghdad","tehran","riyadh","abu dhabi","doha","edinburgh"],
+  6:["ulaanbaatar","reykjavik","tashkent","astana","kathmandu","thimphu","vaduz","ljubljana","bratislava","tbilisi","yerevan","abuja","pretoria","suva","apia","port moresby","montevideo","asuncion","quito","caracas","la paz","sucre","georgetown","paramaribo","panama city","san jose","managua","tegucigalpa","guatemala city","kingston","port au prince","santo domingo","nassau","bridgetown","dakar","accra","addis ababa","kampala","kigali","lusaka","harare","gaborone","windhoek","maputo","antananarivo","male","colombo","dhaka","islamabad","kabul","bishkek","dushanbe","ashgabat","muscat","sanaa","amman","beirut","damascus","nicosia","valletta","monaco","andorra la vella","san marino","luxembourg city","vilnius","riga","tallinn","minsk","chisinau","skopje","tirana","podgorica","sarajevo","zagreb","belgrade","bucharest"],
+ }},
+ {q:"Name something in a classroom", t:{
+  1:["desk","chair"],
+  2:["whiteboard","pencil","book"],
+  3:["student","pen","paper","computer","backpack","chalk","books","kids","children","table"],
+  4:["eraser","ruler","globe","poster","projector","notebook","crayons","clock","markers","textbook","laptop","pencil case","rubber","bag","window","door","lights","carpet"],
+  5:["stapler","glue","scissors","bookshelf","marker","calculator","bulletin board","pencil sharpener","smartboard","smart board","worksheets","homework","folders","binder","highlighter","tape","colored pencils","paint","art supplies","lockers","cubbies","name tags","white board markers","dry erase markers"],
+  6:["protractor","compass","abacus","overhead projector","hall pass","cubby","easel","flashcards","atlas","beaker","terrarium","class hamster","class pet","goldfish","skeleton model","periodic table","world map","fire extinguisher","intercom","pa system","pencil shavings","gum under desk","detention slips","gold stars","sticker chart","reading corner","bean bags","dictionary","thesaurus","encyclopedia","microscope","bunsen burner","test tubes","safety goggles","apple for teacher","recorder","triangle instrument","glue stick","safety scissors","construction paper","laminator"],
+ }},
+ {q:"Name a tool", t:{
+  1:["hammer","screwdriver"],
+  2:["saw","drill"],
+  3:["tape measure","level","shovel","axe","ladder","spanner","measuring tape","nail gun"],
+  4:["chisel","crowbar","clamp","file","sander","utility knife","allen key","socket wrench","hand saw","circular saw","jigsaw","power drill","box cutter","stanley knife","sledgehammer","pickaxe","hoe","rake","wheelbarrow"],
+  5:["hacksaw","mallet","vise","trowel","plane","wire cutters","stud finder","caulking gun","ratchet","angle grinder","grinder","belt sander","soldering iron","wire stripper","pipe wrench","monkey wrench","torque wrench","socket set","allen wrench","hex key","multimeter","chainsaw","hedge trimmer","pruning shears","secateurs","bolt cutters","tin snips","staple gun","rivet gun","heat gun"],
+  6:["awl","adze","auger","spokeshave","drawknife","tamper","reamer","pry bar","froe","bradawl","gimlet","burnisher","scriber","divider","caliper","micrometer","plumb bob","chalk line","speed square","combination square","bevel gauge","coping saw","fret saw","tenon saw","dovetail saw","japanese pull saw","rasp","router","lathe","planer","jointer","biscuit joiner","dremel","oscillating tool","reciprocating saw","sawzall","impact driver","nibbler","deburring tool","tap and die","thread gauge","feeler gauge","punch","center punch","nail set","pipe cutter","tube bender","flaring tool","mitre box","workbench","sawhorse","anvil","forge"],
+ }},
+ {q:"Name a tree", t:{
+  1:["oak","pine"],
+  2:["palm","birch"],
+  3:["apple","cherry","cedar","spruce","elm","christmas tree","evergreen","palm tree"],
+  4:["redwood","fir","ash","walnut","magnolia","sequoia","aspen","poplar","pear","orange","lemon","peach","plum","olive","maple tree","oak tree","douglas fir","pine tree"],
+  5:["sycamore","beech","dogwood","eucalyptus","cypress","juniper","chestnut","hickory","mahogany","cottonwood","mulberry","fig","avocado","mango","coconut palm","banana tree","bamboo","holly","laurel","elder","hazel","crabapple","apricot","almond","pecan"],
+  6:["baobab","ginkgo","larch","alder","hornbeam","yew","acacia","banyan","tamarack","hawthorn","linden","rowan","catalpa","monkey puzzle","jacaranda","bristlecone pine","joshua tree","dragon blood tree","rainbow eucalyptus","kauri","totara","pohutukawa","wollemi pine","cork oak","live oak","bald cypress","dawn redwood","giant sequoia","quaking aspen","silver birch","paper birch","horse chestnut","sweet chestnut","london plane","plane tree","tulip tree","sassafras","witch hazel","serviceberry","hackberry","ironwood","ebony","teak","rosewood","sandalwood","balsa","frangipani","flame tree","wattle","she oak","paperbark","moreton bay fig","norfolk pine","cedar of lebanon","scots pine","lodgepole pine","ponderosa pine","white pine","blue spruce","norway spruce","grand fir"],
+ }},
+ {q:"Name a gemstone", t:{
+  1:["diamond","ruby"],
+  2:["sapphire","pearl"],
+  3:["topaz","opal","jade","turquoise","crystal"],
+  4:["garnet","aquamarine","onyx","obsidian","peridot","rose quartz","moonstone","amber","lapis lazuli"],
+  5:["citrine","tanzanite","tourmaline","agate","malachite","tigers eye","tiger eye","black opal","fire opal","white sapphire","pink sapphire","black diamond","aventurine","sodalite","hematite","pyrite","fluorite","selenite"],
+  6:["alexandrite","spinel","morganite","kunzite","iolite","chrysoprase","sunstone","labradorite","carnelian","bloodstone","zircon","chalcedony","tsavorite","demantoid","padparadscha","paraiba tourmaline","benitoite","taaffeite","musgravite","painite","red beryl","bixbite","goshenite","heliodor","sphene","zultanite","ammolite","larimar","charoite","sugilite","seraphinite","moldavite","tektite","howlite","rhodochrosite","rhodonite","unakite","prehnite","danburite","apatite","kyanite","dumortierite","pietersite","shungite","jet","coral","mother of pearl","abalone"],
+ }},
+ {q:"Name a pasta shape", t:{
+  1:["spaghetti","penne"],
+  2:["fettuccine","lasagna"],
+  3:["linguine","rigatoni","tortellini","angel hair","bowtie","farfalle","shells","spirals","elbow","elbow macaroni"],
+  4:["fusilli","ziti","gnocchi","orzo","rotini","vermicelli","tagliatelle","cannelloni","spaghettini","bow tie pasta","tube pasta","twirls","wagon wheels"],
+  5:["bucatini","cavatappi","orecchiette","pappardelle","manicotti","capellini","campanelle","conchiglie","ditalini","fregola","rotelle","gemelli","tortiglioni","pastina","stelline","fideo","pici","rigatoncini","mezze penne"],
+  6:["strozzapreti","casarecce","radiatori","mafaldine","trofie","bigoli","garganelli","cavatelli","lumache","paccheri","anelli","anellini","bavette","calamarata","fettuce","fusilloni","lanterne","malloreddus","occhi di lupo","passatelli","pizzoccheri","sagnarelli","scialatielli","spaccatelle","tagliolini","trenette","tripoline","troccoli","vesuvio","ziti candele","agnolotti","cappelletti","fagottini","mezzelune","pansotti","sacchetti","tortelli","tortelloni","culurgiones","maultaschen"],
+ }},
+ {q:"Name an animal you see at the zoo", t:{
+  1:["lion","elephant"],
+  2:["monkey","tiger","zebra"],
+  3:["penguin","gorilla","hippo","rhino","snake","kangaroo","hippopotamus","rhinoceros","crocodile","bird","fish"],
+  4:["panda","flamingo","otter","sloth","cheetah","leopard","alligator","turtle","tortoise","koala","polar bear","chimpanzee","chimp","baboon","ape","orangutan","wolf","fox","deer","camel","llama","parrot","owl"],
+  5:["meerkat","lemur","red panda","peacock","wallaby","emu","ostrich","lizard","iguana","komodo dragon","anaconda","python","boa constrictor","gibbon","mandrill","warthog","hyena","jaguar","puma","cougar","lynx","bobcat","antelope","gazelle","bison","buffalo","moose","elk","beaver","porcupine","armadillo","skunk","raccoon","wombat","platypus","sea lion","walrus","stingray","shark","jellyfish","frogs","frog","toad","salamander","newt","gecko","chameleon","tarantula"],
+  6:["okapi","tapir","capybara","aardvark","fossa","binturong","echidna","gharial","cassowary","anteater","pangolin","axolotl","sun bear","sloth bear","spectacled bear","snow leopard","clouded leopard","serval","caracal","ocelot","margay","fishing cat","pallas cat","maned wolf","dhole","fennec fox","arctic fox","bat eared fox","bush dog","coati","kinkajou","olingo","tamandua","giant anteater","three toed sloth","two toed sloth","howler monkey","spider monkey","capuchin","marmoset","tamarin","golden lion tamarin","proboscis monkey","colobus","langur","macaque","drill","gelada","siamang","aye aye","loris","galago","bushbaby","tarsier","springbok","oryx","addax","bongo","kudu","eland","nyala","sitatunga","gerenuk","dik dik","klipspringer","takin","markhor","ibex","tahr","chamois","muskox","przewalski horse","onager","kiang","quokka","tree kangaroo","numbat","quoll","tasmanian devil","sugar glider","flying fox","vampire bat","naked mole rat","mara","agouti","paca","viscacha","chinchilla","degu","jerboa","dormouse","hedgehog","tenrec","solenodon","manatee"],
+ }},
+ {q:"Name a card game", t:{
+  1:["poker","solitaire"],
+  2:["go fish","blackjack"],
+  3:["hearts","rummy","crazy eights","spades","old maid","snap","21"],
+  4:["bridge","euchre","gin rummy","cribbage","spoons","cheat","bs","slapjack","memory","concentration","texas holdem","texas hold em"],
+  5:["canasta","pinochle","phase 10","skip bo","president","speed","uno flip","exploding kittens","cards against humanity","apples to apples cards","sevens","switch","kings corner","garbage","trash","golf","pig","snap card game","irish snap","beggar my neighbour","five card draw","seven card stud","omaha","baccarat"],
+  6:["whist","bezique","piquet","sheepshead","egyptian ratscrew","palace","durak","scopa","briscola","spit","nertz","oh hell","pitch","setback","forty fives","five hundred","bourre","tarneeb","thirteen","tien len","big two","dou dizhu","hanafuda","koi koi","skat","doppelkopf","schafkopf","jass","belote","tarot","mus","truco","conquian","panguingue","cassino","pisti","gops","le her","ombre","loo","napoleon","ecarte","all fours","put","brag","three card brag","commerce","speculation","vingt et un","red dog","faro","monte","in between","acey deucey","screw your neighbor","oh pshaw","wizard","skull king","the great dalmuti","tichu","haggis","cuttle","mao","mille bornes","flinch","rook","pit","dutch blitz","set","sushi go card","love letter card","coup","monopoly deal","taco cat goat cheese pizza"],
+ }},
+ {q:"Name something you see in the sky", t:{
+  1:["clouds","sun"],
+  2:["stars","birds"],
+  3:["rainbow","kite","helicopter","lightning","plane","jet"],
+  4:["balloon","hot air balloon","satellite","comet","drone","fireworks","rain","snow","hail","bats","insects","bugs","smoke"],
+  5:["shooting star","blimp","meteor","aurora","constellation","hang glider","eclipse","full moon","crescent moon","venus","mars","jupiter","planets","space station","sunset","sunrise","contrails","parachute","paraglider","skydiver","flock of birds","geese","seagulls","airliner","fighter jet","crop duster"],
+  6:["milky way","weather balloon","iss","international space station","northern lights","contrail","zeppelin","supermoon","halo","planet","ufo","flying saucer","meteor shower","asteroid","satellite train","starlink","sun dog","sundog","mammatus clouds","lenticular cloud","cumulonimbus","cirrus","noctilucent clouds","airglow","zodiacal light","ball lightning","sprites","saint elmos fire","waterspout","tornado","funnel cloud","dust devil","santa","santas sleigh","mothership","blood moon","harvest moon","lunar eclipse","solar eclipse","transit of venus","iridium flare","fireball","bolide","space junk","rocket launch","rocket","spacex rocket","vapour trail","banner plane","skywriting","confetti","bubbles","pollen","dandelion seeds","autumn leaves"],
+ }},
+ {q:"Name an item of clothing", t:{
+  1:["shirt","pants"],
+  2:["socks","hat","dress"],
+  3:["shorts","sweater","skirt","coat","jeans","t shirt","underwear","trousers","top","jumper"],
+  4:["scarf","gloves","belt","tie","boots","vest","pajamas","sweatshirt","sweatpants","leggings","bra","tights","singlet","undies","boxers","briefs","cap","beanie","blouse","cardigan","suit","tracksuit","trackies"],
+  5:["blazer","mittens","overalls","tank top","raincoat","sandals","polo shirt","flannel","button up","button down","dress shirt","crop top","mini skirt","maxi dress","jeggings","swimsuit","bikini","board shorts","trench coat","peacoat","parka","puffer jacket","windbreaker","anorak","onesie","romper","jumpsuit","stockings","slippers","high heels","sneakers","trainers","vest top","camisole","nightgown","bathrobe","robe","dressing gown","gilet","bodysuit"],
+  6:["poncho","cravat","cummerbund","bolero","dungarees","waistcoat","ascot","kimono","sarong","turtleneck","culottes","petticoat","cape","fedora","beret","balaclava","snood","neck warmer","leg warmers","spats","gaiters","bloomers","corset","bustier","girdle","garter","suspenders","braces","bow tie","pocket square","epaulettes","tutu","leotard","unitard","wetsuit","drysuit","kilt","lederhosen","dirndl","sari","salwar kameez","kurta","dashiki","kaftan","muumuu","toga","tunic","doublet","jerkin","pantaloons","breeches","jodhpurs","chaps","cargo pants","capris","palazzo pants","harem pants","bell bottoms","flares","skinny jeans","mom jeans","boyfriend jeans","ugg boots","crocs","loafers","oxfords","brogues","espadrilles","moccasins","clogs","wellies","wellington boots","galoshes","flip flops","thongs","stilettos","wedges","platforms","combat boots","doc martens","chelsea boots","deerstalker","trilby","panama hat","boater","sombrero","ushanka","turban","hijab","headband","fascinator"],
+ }},
+ {q:"Name a kind of soup", t:{
+  1:["chicken noodle"],
+  2:["vegetable","minestrone"],
+  3:["french onion","broccoli cheddar","chicken soup","potato","miso","chicken","mushroom"],
+  4:["lentil","split pea","butternut squash","pho","ramen","gumbo","tortilla","pea soup","pea and ham","onion","leek and potato","cream of mushroom","cream of chicken","tomato basil","chicken and corn","corn chowder"],
+  5:["gazpacho","bisque","wonton","matzo ball","hot and sour","borscht","carrot soup","carrot and coriander","cauliflower soup","sweet potato soup","thai soup","tom kha","coconut soup","egg drop","italian wedding","pasta e fagioli","tortellini soup","beef barley","oxtail","mulligatawny","cock a leekie","scotch broth","cabbage soup","bean soup","black bean","white bean","chicken tortilla","albondigas"],
+  6:["pozole","tom yum","bouillabaisse","caldo verde","laksa","menudo","cioppino","goulash","vichyssoise","congee","sancocho","pho bo","bun bo hue","sinigang","tinola","bulalo","samgyetang","sundubu","kimchi jjigae","miso ramen","tonkotsu","shoyu ramen","udon soup","soba soup","hot pot","shabu shabu","solyanka","shchi","ukha","harira","molokhia","fasolada","psarosoupa","trahana","tarator","ajiaco","locro","caldo de res","birria","consomme","veloute","potage","garbure","soupe au pistou","ribollita","stracciatella soup","zuppa toscana","acquacotta","callaloo","pepperpot","groundnut soup","egusi","waterzooi","erwtensoep","snert","borsch","zurek","rassolnik","okroshka","gaeng","khao soi","mohinga","soto","bakso","nikujaga","ozoni"],
+ }},
+ {q:"Name a sea creature", t:{
+  1:["fish","shark"],
+  2:["whale","octopus"],
+  3:["jellyfish","starfish","seahorse","squid","lobster","turtle","sea turtle","seal","stingray"],
+  4:["clam","oyster","shrimp","sea urchin","orca","walrus","killer whale","clownfish","angelfish","swordfish","tuna","salmon","ray","manta ray","sea lion","penguin","mussel","prawn","crayfish","sea otter","otter","great white shark","hammerhead","blue whale","humpback whale","sponge","coral"],
+  5:["barracuda","pufferfish","anglerfish","narwhal","manatee","cuttlefish","sea cucumber","hammerhead shark","sea anemone","anemone","moray eel","electric eel","marlin","sailfish","mahi mahi","barnacle","plankton","sardine","anchovy","herring","cod","haddock","halibut","flounder","sole","snapper","grouper","parrotfish","lionfish","pipefish","sea dragon","tiger shark","bull shark","whale shark","nurse shark","mako shark","beluga whale","sperm whale","pilot whale","porpoise","abalone","conch","scallop","limpet","sea slug","hermit crab","king crab","spider crab","blue crab","horseshoe crab","sea star","brittle star","sand dollar"],
+  6:["nudibranch","blobfish","dugong","isopod","chiton","sea pig","vampire squid","leafy seadragon","coelacanth","mantis shrimp","goblin shark","krill","giant squid","colossal squid","cookiecutter shark","frilled shark","wobbegong","thresher shark","basking shark","megamouth shark","greenland shark","oarfish","sunfish","mola mola","sturgeon","arapaima","remora","pilot fish","archer fish","mudskipper","lamprey","hagfish","ratfish","chimaera","stonefish","scorpionfish","fangtooth","viperfish","dragonfish","hatchetfish","lanternfish","barreleye","gulper eel","pelican eel","snipe eel","wolffish","lumpfish","sea moth","frogfish","handfish","batfish","flying fish","needlefish","john dory","gurnard","weever","blenny","goby","wrasse","triggerfish","filefish","boxfish","cowfish","porcupinefish","seahorse pygmy","pygmy seahorse","sea wasp","box jellyfish","lions mane jellyfish","portuguese man o war","man o war","moon jellyfish","comb jelly","salp","pyrosome","siphonophore","tunicate","sea squirt","feather star","crinoid","basket star","sea lily","giant clam","geoduck","nautilus","bobtail squid","blanket octopus","dumbo octopus","mimic octopus","blue ringed octopus","giant pacific octopus","yeti crab","coconut crab","pistol shrimp","cleaner shrimp","sea spider","water bear","copepod","amphipod"],
+ }},
+ {q:"Name a school subject", t:{
+  1:["math","english"],
+  2:["history","art"],
+  3:["music","geography","biology","physical education","spanish","pe","maths","reading","writing"],
+  4:["chemistry","physics","drama","computer science","social studies","religion","religious education","re","it","ict","computing","spelling","grammar","literacy","numeracy","german","language arts"],
+  5:["economics","psychology","algebra","geometry","literature","woodworking","band","choir","orchestra","coding","programming","business","business studies","accounting","law","politics","government","italian","japanese","mandarin","chinese","food tech","cooking","home ec","design and technology","dt","textiles","media studies","film studies","photography"],
+  6:["calculus","philosophy","latin","home economics","civics","trigonometry","astronomy","sociology","statistics","geology","shop","debate","ceramics","anthropology","archaeology","linguistics","greek","ancient greek","ancient history","classics","theology","ethics","logic","rhetoric","botany","zoology","marine biology","environmental science","earth science","physical science","forensics","robotics","engineering","electronics","metalwork","agriculture","horticulture","animal husbandry","s ed","drivers education","typing","shorthand","bookkeeping","journalism","creative writing","public speaking","sign language","asl","esl","phonics","handwriting","cursive","calligraphy","sex ed","pshe","citizenship","careers","study hall","astrophysics","biochemistry","organic chemistry","discrete math","number theory","music theory","art history","theatre studies","dance","ballet","swimming lessons"],
+ }},
+ {q:"Name something cold", t:{
+  1:["ice","snow"],
+  2:["winter","freezer"],
+  3:["iceberg","refrigerator","snowman","cold drink","ice cube","fridge","water","antarctica","frozen food"],
+  4:["glacier","slushie","frost","hail","milkshake","air conditioning","igloo","snowball","icicle","cold water","ice pack","frozen pizza","frozen peas","soda","cola","beer","iced coffee","iced tea","smoothie","gelato","sorbet","frozen yogurt","the north pole","north pole","south pole","alaska","sleet"],
+  5:["the arctic","arctic","penguin","permafrost","dry ice","cold shower","frostbite","polar bear","ice rink","skating rink","snow cone","snowflake","freezer burn","cold front","wind chill","ice bath","cold plunge","mountain top","everest","tundra","metal","marble","tile floor","ocean water","pool water","lake water","winter morning","cold hands","cold feet","ice water","refrigerated air","morgue","walk in freezer"],
+  6:["liquid nitrogen","absolute zero","cryotherapy","polar vortex","siberia","hockey rink","deep space","avalanche","windchill","outer space","space","pluto","neptune","uranus","mars at night","cryogenics","cryosleep","helium","liquid helium","supercooled water","dew","morning dew","frozen lake","frozen waterfall","ice cave","ice hotel","ice sculpture","ice luge","cold shoulder","revenge","glacial lake","meltwater","crevasse","serac","firn","neve","hoarfrost","rime ice","graupel","diamond dust","snow drift","cornice","katabatic wind","mistral","bora wind","lake effect snow","whiteout","flash freeze","deep freeze","cold snap","arctic blast","polar plunge","ice fishing hole","zamboni ice","cryochamber","cold pack","gel pack","frozen margarita","frappe","frappuccino","icee","slurpee","freezie","ice lolly","otter pop","ice block","granita","shaved ice","kakigori","bingsu","halo halo","ice cream headache"],
+ }},
+ {q:"Name a mode of transportation", t:{
+  1:["car","bus"],
+  2:["train","bike"],
+  3:["motorcycle","truck","subway","taxi","helicopter","scooter","bicycle","airplane","walking","van"],
+  4:["ferry","tram","skateboard","jet","canoe","rollerblades","roller skates","horse","uber","tube","metro","coach","lorry","motorbike","jet ski","yacht","rocket","spaceship","feet"],
+  5:["hot air balloon","rickshaw","segway","snowmobile","kayak","trolley","gondola","moped","sailboat","cable car","ski lift","chairlift","golf cart","atv","quad bike","dirt bike","e scooter","electric scooter","e bike","electric bike","limousine","limo","ambulance","fire truck","police car","tank","submarine","cruise ship","paddle board","raft","rowboat","tugboat","barge","tractor","camper van","rv","motorhome","caravan","sled","sleigh","toboggan","skis","snowboard","ice skates","horse and carriage","carriage","wagon","stagecoach"],
+  6:["zeppelin","hovercraft","unicycle","dogsled","funicular","tuk tuk","hydrofoil","monorail","dirigible","catamaran","zipline","pogo stick","hang glider","camel","elephant","donkey","mule","penny farthing","tandem bike","recumbent bike","velomobile","rickshaw cycle","pedicab","jinrikisha","palanquin","sedan chair","litter","travois","dune buggy","sandrail","amphibious vehicle","duck boat","half track","snowcat","piste basher","ice breaker","icebreaker ship","hydroplane","seaplane","floatplane","glider","sailplane","ultralight","paraglider","parasail","wingsuit","jetpack","gyrocopter","autogyro","tiltrotor","osprey aircraft","harrier","concorde","bullet train","maglev","shinkansen","tgv","eurostar","steam train","locomotive","freight train","handcar","draisine","trolleybus","articulated bus","double decker bus","school bus","minibus","jeepney","marshrutka","songthaew","matatu","dolmus","vaporetto","water taxi","abra","felucca","dhow","junk","sampan","outrigger canoe","dragon boat","punt","coracle","kon tiki raft","iceboat","land yacht","space shuttle","soyuz","lunar rover","mars rover","hoverboard","onewheel","electric unicycle","mobility scooter","wheelchair","zorb"],
+ }},
+ {q:"Name a mythical creature", t:{
+  1:["dragon","unicorn"],
+  2:["bigfoot","fairy","vampire"],
+  3:["ghost","zombie","goblin","troll","giant","witch","phoenix","elf","loch ness monster","nessie"],
+  4:["centaur","griffin","minotaur","cyclops","ogre","pegasus","gnome","leprechaun","genie","yeti","medusa","kraken","pixie","imp","demon","banshee","hydra","sphinx"],
+  5:["chimera","basilisk","gorgon","harpy","cerberus","wendigo","chupacabra","djinn","golem","changeling","dwarf","nymph","satyr","faun","manticore","wraith","ghoul","gargoyle","will o the wisp","mothman","jersey devil","abominable snowman","thunderbird","roc","wyvern","sea serpent","selkie","valkyrie","fenrir"],
+  6:["kelpie","kitsune","tanuki","oni","tengu","kappa","yokai","baku","qilin","kirin","baba yaga","leshy","domovoi","rusalka","vodyanoy","strzyga","draugr","huldra","nokken","jotunn","nidhogg","sleipnir","jormungandr","quetzalcoatl","ahuizotl","nagual","cipactli","skinwalker","pukwudgie","adlet","qalupalik","amarok","bunyip","yowie","drop bear","taniwha","moehau","patupaiarehe","rainbow serpent","tikbalang","aswang","manananggal","tiyanak","diwata","penanggalan","pontianak","orang minyak","toyol","krasue","naga","garuda","rakshasa","vetala","pishacha","yaksha","apsara","gandharva","simurgh","peri","ifrit","marid","ghul","lamassu","shedu","anzu","humbaba","scylla","charybdis","echidna monster","typhon","ladon","stymphalian birds","nemean lion","erymanthian boar","geryon","argus","talos","ammit","apep","bennu","serpopard","mokele mbembe","ninki nanka","grootslang","impundulu","tokoloshe","adze vampire","popobawa","el cucuy","la llorona","el chupacabra","nahual","alebrije","encantado","curupira","saci","boitata","mapinguari","yacumama","cadejo","duende","carbuncle","basajaun","lamia","empusa","mormo","strix","fext","likho","zmey","alkonost","sirin","gamayun","firebird","koschei","tarasque","melusine","wyrm","lindworm","cockatrice","amphisbaena","ouroboros","jackalope","fur bearing trout","hodag","snallygaster","squonk","hidebehind","fresno nightcrawler","flatwoods monster","dover demon","loveland frog","slender man","bloody mary","boogeyman","bogeyman","tooth fairy","sandman","jack frost","krampus","headless horseman","dullahan","cu sith","black shuck","barghest","grim","hellhound","cait sith","puca","pooka","clurichaun","far darrig","merrow","fomorian","tuatha de danann","sidhe","aos si","redcap","boggart","brownie","hobgoblin","knocker","kobold","nixie","undine","sylph","salamander elemental","efreet","elemental","treant","ent","dryad","hamadryad","naiad","nereid","oceanid","oread","triton","hippocampus","ichthyocentaur","onocentaur"],
+ }},
+ {q:"Name a dinosaur", t:{
+  1:["t rex","tyrannosaurus rex"],
+  2:["velociraptor","stegosaurus"],
+  3:["pterodactyl","raptor","brachiosaurus","tyrannosaurus","diplodocus"],
+  4:["ankylosaurus","allosaurus","apatosaurus","iguanodon","parasaurolophus","pteranodon","archaeopteryx","dilophosaurus","mosasaurus"],
+  5:["carnotaurus","giganotosaurus","pachycephalosaurus","compsognathus","gallimimus","oviraptor","deinonychus","protoceratops","styracosaurus","baryonyx","suchomimus","utahraptor","microraptor","therizinosaurus","argentinosaurus","ichthyosaurus","quetzalcoatlus","megalosaurus","maiasaura"],
+  6:["deinocheirus","carcharodontosaurus","mapusaurus","acrocanthosaurus","albertosaurus","gorgosaurus","daspletosaurus","tarbosaurus","yutyrannus","concavenator","cryolophosaurus","ceratosaurus","majungasaurus","abelisaurus","rugops","irritator","ichthyovenator","austroraptor","troodon","citipati","gigantoraptor","mononykus","shuvuuia","patagotitan","dreadnoughtus","sauroposeidon","supersaurus","mamenchisaurus","shunosaurus","amargasaurus","nigersaurus","brachytrachelopan","europasaurus","magyarosaurus","rapetosaurus","saltasaurus","alamosaurus","camarasaurus","giraffatitan","kentrosaurus","miragaia","gigantspinosaurus","tuojiangosaurus","wuerhosaurus","scelidosaurus","scutellosaurus","minmi","euoplocephalus","saichania","pinacosaurus","gastonia","polacanthus","nodosaurus","borealopelta","edmontonia","sauropelta","pentaceratops","kosmoceratops","regaliceratops","diabloceratops","nasutoceratops","centrosaurus","pachyrhinosaurus","einiosaurus","achelousaurus","chasmosaurus","torosaurus","zuniceratops","psittacosaurus","leptoceratops","stygimoloch","dracorex","homalocephale","prenocephale","edmontosaurus","shantungosaurus","lambeosaurus","olorotitan","tsintaosaurus","ouranosaurus","muttaburrasaurus","tenontosaurus","hypsilophodon","dryosaurus","heterodontosaurus","lesothosaurus","eoraptor","herrerasaurus","coelophysis","liliensternus","plateosaurus","massospondylus","anchisaurus","melanorosaurus","riojasaurus","sinosauropteryx","caudipteryx","beipiaosaurus","falcarius","nothronychus","ornithomimus","struthiomimus","pelecanimimus","avimimus","anzu wyliei","chirostenotes","elmisaurus","khaan","conchoraptor","byronosaurus","saurornithoides","zanabazar","bambiraptor","buitreraptor","rahonavis","unenlagia","sinornithosaurus","changyuraptor","zhenyuanlong","dakotaraptor","achillobator","adasaurus","atrociraptor","dromaeosaurus","saurornitholestes"],
+ }},
+ {q:"Name a flower", t:{
+  1:["rose","tulip"],
+  2:["sunflower","lily"],
+  3:["orchid","violet","pansy","carnation","poppy","iris","lavender"],
+  4:["peony","marigold","chrysanthemum","hyacinth","hibiscus","magnolia","jasmine","buttercup","bluebell","snowdrop","geranium","petunia","begonia","azalea","lilac","lotus"],
+  5:["hydrangea","camellia","gardenia","anemone","ranunculus","zinnia","dahlia","cosmos","freesia","gladiolus","sweet pea","forget me not","morning glory","honeysuckle","wisteria","clematis","foxglove","hollyhock","snapdragon","primrose","crocus","amaryllis","calla lily","bird of paradise","s breath","lily of the valley","aster","black eyed susan","impatiens"],
+  6:["protea","heliconia","anthurium","plumeria","frangipani","bougainvillea","oleander","delphinium","larkspur","lupine","columbine","bleeding heart","coneflower","echinacea","rudbeckia","yarrow","coreopsis","gaillardia","verbena","lantana","salvia","celosia","cockscomb","statice","strawflower","globe amaranth","bachelor button","cornflower","nigella","love in a mist","scabiosa","sweet william","stock","wallflower","nasturtium","calendula","cineraria","cyclamen","kalanchoe","gerbera","gerbera daisy","shasta daisy","oxeye daisy","chamomile","feverfew","tansy","goldenrod","edelweiss","alpine aster","gentian","saxifrage","trillium","jack in the pulpit","lady slipper","bee orchid","ghost orchid","corpse flower","rafflesia","titan arum","king protea","waratah","banksia","grevillea","kangaroo paw","s desert pea","flannel flower","billy button","everlasting daisy","canna","ginger flower","heliotrope","moonflower","four o clock","evening primrose","s trumpet","datura","passionflower","mandevilla","dipladenia","allamanda","ixora","pentas","vinca","periwinkle flower","plumbago","agapanthus","allium","muscari","grape hyacinth","scilla","fritillaria","s head fritillary","tuberose","polianthes","stephanotis","hoya","waxflower","chincherinchee","ornithogalum"],
+ }},
+ {q:"Name a language", t:{
+  1:["english","spanish"],
+  2:["chinese","german"],
+  3:["italian","mandarin","russian","arabic","portuguese","korean"],
+  4:["dutch","greek","latin","polish","swedish","turkish","vietnamese","thai","hebrew","cantonese","tagalog","filipino","indonesian","urdu","bengali","punjabi"],
+  5:["norwegian","danish","finnish","czech","hungarian","romanian","ukrainian","swahili","farsi","persian","malay","tamil","telugu","gaelic","irish","welsh","scottish gaelic","croatian","serbian","bulgarian","slovak","catalan","afrikaans","amharic","nepali","burmese","khmer","lao","mongolian","american sign language","asl"],
+  6:["icelandic","estonian","latvian","lithuanian","slovenian","macedonian","albanian","armenian","georgian","azerbaijani","kazakh","uzbek","kyrgyz","tajik","turkmen","pashto","dari","kurdish","sindhi","gujarati","marathi","kannada","malayalam","sinhala","odia","assamese","maithili","bhojpuri","hausa","yoruba","igbo","zulu","xhosa","shona","somali","oromo","tigrinya","wolof","fula","akan","twi","ewe","lingala","kikongo","luganda","kinyarwanda","malagasy","maori","samoan","tongan","fijian","hawaiian","tahitian","chamorro","palauan","marshallese","navajo","cherokee","inuktitut","quechua","aymara","guarani","nahuatl","mayan","mapudungun","basque","galician","occitan","breton","cornish","manx","frisian","luxembourgish","romansh","sardinian","corsican","sicilian","neapolitan","venetian","friulian","ladino","yiddish","aramaic","coptic","sanskrit","pali","tibetan","dzongkha","uyghur","hmong","karen","shan","javanese","sundanese","balinese","cebuano","ilocano","hiligaynon","waray","tetum","tok pisin","bislama","pidgin","creole","haitian creole","papiamento","sranan tongo","klingon","elvish","dothraki"],
+ }},
+ {q:"Name a country in Africa", t:{
+  1:["egypt","south africa"],
+  2:["kenya","morocco"],
+  3:["ethiopia","tanzania","uganda","zimbabwe","libya","algeria","tunisia","somalia","sudan"],
+  4:["cameroon","senegal","ivory coast","angola","mozambique","zambia","botswana","namibia","rwanda","mali","congo","democratic republic of congo","drc","niger"],
+  5:["malawi","burkina faso","benin","togo","sierra leone","liberia","guinea","gambia","the gambia","mauritania","gabon","eritrea","burundi","south sudan","central african republic","republic of congo","mauritius","seychelles"],
+  6:["lesotho","eswatini","swaziland","djibouti","comoros","sao tome and principe","equatorial guinea","guinea bissau","western sahara","mayotte","reunion","saint helena"],
+ }},
+ {q:"Name a country in South America", t:{
+  1:["brazil","argentina"],
+  2:["peru","chile"],
+  3:["ecuador","bolivia","uruguay"],
+  4:["guyana","suriname"],
+  5:["falkland islands","galapagos"],
+  6:["south georgia","easter island","tierra del fuego","aruba","curacao","bonaire","margarita island","san andres","fernando de noronha"],
+ }},
+ {q:"Name a US city", t:{
+  1:["new york","los angeles"],
+  2:["houston","miami","las vegas"],
+  3:["dallas","seattle","boston","atlanta","denver","phoenix","philadelphia","washington dc","san diego","orlando","new york city","nyc"],
+  4:["austin","nashville","portland","detroit","memphis","new orleans","san antonio","minneapolis","charlotte","baltimore","pittsburgh","cleveland","tampa","st louis","kansas city","indianapolis","columbus","milwaukee","cincinnati","sacramento","salt lake city","honolulu"],
+  5:["albuquerque","tucson","fresno","oakland","san jose","tulsa","omaha","raleigh","louisville","richmond","buffalo","rochester","hartford","providence","jacksonville","fort worth","el paso","oklahoma city","virginia beach","colorado springs","mesa","long beach","savannah","charleston","birmingham","baton rouge","little rock","des moines","madison","boise","reno","spokane","tacoma","eugene","santa fe","aspen","key west","myrtle beach","daytona","scottsdale","fort lauderdale","palm springs","malibu","beverly hills","hollywood","anaheim","pasadena"],
+  6:["chattanooga","knoxville","lexington","wichita","lincoln","fargo","sioux falls","billings","missoula","cheyenne","casper","rapid city","bismarck","duluth","green bay","ann arbor","grand rapids","toledo","akron","dayton","fort wayne","evansville","peoria","springfield","topeka","jefferson city","columbia","montgomery","mobile","huntsville","tuscaloosa","jackson","biloxi","shreveport","lafayette","amarillo","lubbock","corpus christi","laredo","brownsville","mcallen","waco","galveston","abilene","odessa","midland","flagstaff","yuma","tempe","chandler","gilbert","glendale","provo","ogden","st george","bozeman","pocatello","twin falls","bend","salem","olympia","bellingham","yakima","walla walla","juneau","fairbanks","hilo","kona","carson city","henderson","bakersfield","stockton","modesto","santa barbara","santa cruz","monterey","carmel","napa","sonoma","santa rosa","redding","chico","truckee","south lake tahoe","flint","lansing","kalamazoo","saginaw","erie","allentown","scranton","harrisburg","bethlehem","trenton","newark","jersey city","hoboken","atlantic city","wilmington","dover","annapolis","frederick","roanoke","norfolk","chesapeake","greensboro","durham","chapel hill","asheville","winston salem","wilmington nc","columbia sc","greenville","augusta","macon","athens","tallahassee","gainesville","sarasota","naples","fort myers","st petersburg","clearwater","pensacola","panama city","boca raton","west palm beach","coral gables"],
+ }},
+ {q:"Name a famous landmark", t:{
+  1:["eiffel tower","statue of liberty"],
+  2:["great wall of china","pyramids"],
+  3:["sydney opera house","golden gate bridge","colosseum","stonehenge","mount everest","grand canyon","leaning tower of pisa","niagara falls"],
+  4:["machu picchu","christ the redeemer","mount rushmore","empire state building","buckingham palace","white house","london eye","times square","hollywood sign","tower bridge","arc de triomphe","louvre","notre dame","vatican","sphinx","pyramids of giza","uluru","ayers rock"],
+  5:["petra","angkor wat","acropolis","parthenon","sagrada familia","brandenburg gate","chichen itza","victoria falls","mount fuji","trevi fountain","pantheon","st peters basilica","sistine chapel","westminster abbey","tower of london","edinburgh castle","neuschwanstein castle","versailles","mont saint michel","space needle","cn tower","willis tower","sears tower","one world trade center","brooklyn bridge","alcatraz","hoover dam","yellowstone","old faithful","liberty bell","lincoln memorial","washington monument","abbey road","loch ness","blarney stone","cliffs of moher"],
+  6:["hagia sophia","blue mosque","topkapi palace","kremlin","red square","s cathedral","forbidden city","terracotta army","potala palace","borobudur","shwedagon pagoda","wat arun","marina bay sands","gardens by the bay","merlion","petronas towers","tokyo tower","tokyo skytree","fushimi inari","itsukushima shrine","himeji castle","gyeongbokgung","n seoul tower","table mountain","robben island","pyramids of meroe","timbuktu","great zimbabwe","sagano bamboo forest","zhangjiajie","li river","guilin","halong bay","ha long bay","banaue rice terraces","nazca lines","easter island heads","moai","galapagos islands","iguazu falls","angel falls","salar de uyuni","atacama desert","torres del paine","perito moreno glacier","la boca","obelisco","teotihuacan","tulum","palenque","tikal","antigua guatemala","panama canal","golden pavilion","kinkakuji","ryoanji","nijo castle","osaka castle","matsumoto castle","mount kilimanjaro","kilimanjaro","serengeti","ngorongoro crater","masai mara","okavango delta","sossusvlei","fish river canyon","avenue of the baobabs","tsingy","mount kenya","lalibela","axum","simien mountains","danakil depression","erta ale","dead sea","western wall","dome of the rock","church of the holy sepulchre","masada","wadi rum","jerash","baalbek","krak des chevaliers","persepolis","isfahan","samarkand","registan","bukhara","khiva","song kul","issyk kul","charyn canyon","altai mountains","lake baikal","kamchatka","trans siberian railway","hermitage","peterhof","catherine palace","church on spilled blood","matterhorn","jungfrau","eiger","mont blanc","chamonix","lauterbrunnen","plitvice lakes","lake bled","postojna cave","skocjan caves","bran castle","s castle","peles castle","wawel castle","auschwitz","wieliczka salt mine","charles bridge","prague castle","schonbrunn","hallstatt","melk abbey","hohensalzburg","zugspitze","rothenburg","cologne cathedral","porta nigra","anne frank house","rijksmuseum","keukenhof","kinderdijk","zaanse schans","delft","bruges belfry","atomium","grand place","manneken pis","mount etna","vesuvius","pompeii","herculaneum","amalfi coast","capri","blue grotto","cinque terre","ponte vecchio","uffizi","duomo florence","st marks basilica","rialto bridge","s palace","burano","murano","san gimignano","siena","matera","alberobello","valley of the temples","mount olympus","meteora","santorini","mykonos","delphi","epidaurus","mycenae","knossos","rhodes colossus site","alhambra","sagrada","park guell","casa batllo","la rambla","plaza mayor","royal palace madrid","el escorial","segovia aqueduct","toledo","cordoba mezquita","seville cathedral","alcazar","ronda","gibraltar rock","sintra","pena palace","belem tower","jeronimos monastery","porto ribeira","douro valley","fatima","cabo da roca","azores"],
+ }},
+ {q:"Name a Greek god or goddess", t:{
+  1:["zeus","poseidon"],
+  2:["hades","apollo"],
+  3:["ares","hermes","artemis"],
+  4:["demeter","dionysus","hephaestus","hestia","cronus","kronos","persephone","atlas"],
+  5:["nike","eros","pan","iris","hypnos","thanatos","nemesis","tyche","selene","eos","gaia","uranus","rhea","prometheus","epimetheus","hecate","hebe","asclepius","triton","morpheus","chaos"],
+  6:["erebus","tartarus","oceanus","tethys","hyperion","theia","themis","mnemosyne","phoebe","coeus","crius","iapetus","metis","leto","maia","dione","amphitrite","nereus","proteus","glaucus","aeolus","boreas","zephyrus","notus","eurus","harmonia","eris","deimos","phobos","enyo","paean","eileithyia","ganymede","psyche","anteros","himeros","pothos","hymen","priapus","aristaeus","zagreus","melinoe","macaria","angelos","despoina","plutus","philotes","apate","momus","oizys","geras","charon","achlys","keres","moirai","clotho","lachesis","atropos","horae","charites","graces","aglaea","euphrosyne","thalia","muses","calliope","clio","erato","euterpe","melpomene","polyhymnia","terpsichore","urania","asteria","astraeus","pallas","perses","styx","zelus","kratos","bia","eosphorus","hesperus"],
+ }},
+ {q:"Name a piece of furniture", t:{
+  1:["chair","table"],
+  2:["bed","desk"],
+  3:["bookshelf","dresser","cabinet","shelf","wardrobe","stool","bench"],
+  4:["coffee table","armchair","recliner","ottoman","bunk bed","dining table","side table","end table","tv stand","chest of drawers","drawers","bookcase","futon","crib","rocking chair","bar stool","filing cabinet","cupboard","vanity"],
+  5:["loveseat","sectional","chaise lounge","daybed","sofa bed","murphy bed","four poster bed","canopy bed","trundle bed","bedside table","console table","sideboard","buffet","hutch","credenza","china cabinet","display cabinet","entertainment center","media console","shoe rack","coat rack","hall tree","umbrella stand","plant stand","bean bag","bean bag chair","gaming chair","office chair","swivel chair","folding chair","deck chair","high chair","changing table","toy box","blanket chest","cedar chest","trunk","hope chest","vanity table","dressing table","makeup table","standing desk","lap desk","writing desk","secretary desk","drafting table","kitchen island","bar cart","wine rack","magazine rack","towel rack","room divider","screen"],
+  6:["chesterfield","fainting couch","settee","divan","banquette","wingback chair","club chair","slipper chair","bergere","fauteuil","tub chair","papasan","egg chair","hanging chair","hammock chair","butterfly chair","s chair","windsor chair","ladderback chair","shaker chair","adirondack chair","glider","rocker glider","chaise longue","recamier","tete a tete","canape","davenport","duncan phyfe","tallboy","highboy","lowboy","armoire","chifforobe","chiffonier","commode","washstand","dry sink","pie safe","jelly cupboard","welsh dresser","court cupboard","press cupboard","linen press","kas","shrank","breakfront","vitrine","curio cabinet","etagere","whatnot","tea trolley","dumbwaiter","drinks trolley","butlers tray","pembroke table","drop leaf table","gateleg table","trestle table","refectory table","farmhouse table","tilt top table","drum table","demilune","pier table","sofa table","nesting tables","parsons table","tulip table","waterfall desk","rolltop desk","partners desk","davenport desk","escritoire","bureau","prie dieu","kneeler","church pew","pew","choir stall","misericord","throne","pouffe","pouf","tuffet","hassock","footstool","gout stool","piano bench","piano stool","organ bench","cellarette","canterbury","torchere","plant pedestal","pedestal","plinth","column stand","quilt rack","blanket ladder","valet stand","cheval mirror","pier glass","girandole"],
+ }},
+ {q:"Name something round", t:{
+  1:["ball","circle"],
+  2:["sun","moon"],
+  3:["clock","plate","coin","pizza","earth","globe","balloon","apple","donut"],
+  4:["basketball","soccer ball","tennis ball","baseball","golf ball","planet","tire","ring","button","bubble","marble","pancake","pie","cake","frisbee","cd","record","dvd","eye","eyeball","head","wheel of cheese","onion","tomato","grape","pea","melon","watermelon","pearl"],
+  5:["ferris wheel","merry go round","hula hoop","steering wheel","clock face","compass","dartboard","target","bullseye","vinyl record","manhole cover","drum","tambourine","gong","cymbal","doorknob","bowling ball","billiard ball","pool ball","ping pong ball","beach ball","volleyball","dodgeball","medicine ball","exercise ball","yoga ball","disco ball","crystal ball","snow globe","ornament","bauble","wreath","bagel","doughnut","cheerio","oreo","m&m","skittle","gumball","lollipop","peppermint","life saver","polo mint","wheel rim","hubcap","gear","cog","pulley","washer","o ring","hoop","halo","iris","pupil","lens","magnifying glass","monocle","porthole","peephole","drain","plughole","sewer cover","roundabout","carousel","circus ring","wedding ring","engagement ring","bracelet","bangle","coin flip","poker chip","checkers piece","tiddlywink","yo yo","fidget spinner","spinning top","dreidel","wheel of fortune","roulette wheel","clockwork gear","watch face","sundial","porthole window","rose window","mandala","crop circle","fairy ring","stone circle","full moon","harvest moon","planet earth","mars","jupiter","saturn","red blood cell","cell","atom","electron orbit","orbit","black hole","sun spot"],
+  6:["torus","sphere","orb","annulus","circumference","great circle","geodesic dome","buckyball","fullerene","benzene ring","carbon ring","corona","annular eclipse","ring nebula","planetary nebula","accretion disk","event horizon","einstein ring","gravitational lens","cyclotron","particle accelerator","large hadron collider","synchrotron","tokamak","stellarator","centrifuge","gyroscope","flywheel","millstone","grindstone","whetstone wheel","s wheel","spinning wheel","water wheel","paddle wheel","prayer wheel","dharma wheel","wheel of dharma","ouroboros","enso","zen circle","yin yang","olympic rings","audi logo","bmw logo","target logo","pepsi logo","london underground logo","vinyl","laserdisc","minidisc","floppy disk hub","hard drive platter","optical disc","blu ray","gramophone record","78 record","45 record","zoetrope","phenakistoscope","praxinoscope","thaumatrope","camera aperture","aperture","shutter","diaphragm","iris diaphragm","fisheye lens","crystal sphere","armillary sphere","celestial sphere","orrery","astrolabe","planisphere","star chart wheel","volvelle","cipher wheel","decoder ring","combination lock dial","rotary phone dial","dial","knob","potentiometer","jog wheel","click wheel","ipod wheel","trackball","crystal orb","palantir","plasma ball","van de graaff generator","tesla coil top","s cradle ball","pendulum bob","wrecking ball","cannonball","musket ball","ball bearing","buckshot","bb pellet","paintball","airsoft pellet","gobstopper","jawbreaker","aniseed ball","malteser","ferrero rocher","truffle","cake pop","doughnut hole","timbit","munchkin","arancini","falafel","meatball","matzo ball","mochi","dango","takoyaki","gulab jamun","laddu","rasgulla","profiterole","cream puff","whoopie pie","moon pie","babybel","edam ball","melon ball","scoop of ice cream","snowball","hailstone","tumbleweed","dandelion clock","puffball","pufferfish","sea urchin","sand dollar","pearl onion","brussels sprout","radish","beet","turnip","pumpkin","gourd","coconut","cantaloupe","honeydew","grapefruit","pomelo","peach","plum","nectarine","apricot","cherry","blueberry","cranberry","currant","gooseberry","kumquat","lychee","longan","rambutan","passionfruit","pomegranate","persimmon","crabapple","conker","horse chestnut","hazelnut","macadamia","chickpea","tapioca pearl","boba","caviar","roe","fish egg","frog egg","tadpole egg","ant egg"],
+ }},
+ {q:"Name something sticky", t:{
+  1:["glue","tape"],
+  2:["gum","syrup"],
+  3:["duct tape","chewing gum","caramel","jam","tar","slime","maple syrup","sticky notes"],
+  4:["molasses","toffee","marshmallow","peanut butter","sap","tree sap","resin","wax","melted cheese","icing","frosting","nutella","jelly","superglue","super glue","sellotape","scotch tape","sticker","stickers","bubblegum","lollipop","glue stick","double sided tape","masking tape","flypaper"],
+  5:["epoxy","adhesive","rubber cement","contact cement","wood glue","pva glue","hot glue","glue gun glue","sticky tack","blu tack","poster putty","silly putty","slime toy","gak","oobleck","pine sap","pine tar","pitch","asphalt","bitumen","fresh paint","wet paint","nail polish wet","melted marshmallow","smores","cotton candy","fairy floss","taffy","saltwater taffy","sticky toffee pudding","golden syrup","treacle","corn syrup","agave","condensed milk","dulce de leche","melted chocolate","chocolate sauce","butterscotch","gummy bears","gummy worms","fruit roll up","fruit by the foot","jolly rancher","s","hard candy melted","sticky rice","rice","mochi","dough","bread dough","pizza dough","batter","pancake batter","egg white","raw egg","okra"],
+  6:["flypaper strip","mouse trap glue","glue trap","spider web","spiderweb","cobweb","silk","mucus","snot","boogers","phlegm","saliva","slug slime","snail trail","snail slime","frog tongue","chameleon tongue","anteater tongue","gecko feet","tree frog feet","sundew","venus flytrap goo","pitcher plant nectar","mistletoe berries","burdock burrs","burrs","velcro","cocklebur","sticky weed","cleavers","goosegrass","propolis","beeswax","royal jelly","lanolin","petroleum jelly","vaseline","pomade","hair gel","hair wax","pine rosin","rosin","violin rosin","tacky spray","spray adhesive","carpet tape","gaffer tape","electrical tape","gorilla tape","gorilla glue","krazy glue","cyanoacrylate","construction adhesive","liquid nails","mortar","wet cement","wet concrete","fresh tarmac","melted rubber","melted plastic","solder flux","flux","thermal paste","grease","axle grease","bearing grease","chain lube","sticky hand toy","wacky wall walker","sticky dart","decal","vinyl sticker","bumper sticker","stamp","envelope seal","wafer seal","wax seal","price tag","label","band aid","plaster","bandage","medical tape","kinesio tape","athletic tape","moleskin","duct tape residue","tape residue","sticker residue","sap on hands","honey on fingers","jam hands","toddler hands","melted ice cream","popsicle drips","cotton candy hands","candy apple","caramel apple","toffee apple","baklava","pecan pie","cinnamon roll icing","sticky bun","honey bun","monkey bread","date","fig","dried mango","dried fruit","raisins in a box","fruit leather","gummy vitamin","cough drop","throat lozenge","melted lozenge","flypaper roll","pva slime","cornstarch slime","magnetic slime","butter slime","cloud slime","floam","model glue","airplane glue","paper mache paste","wheatpaste","wallpaper paste","starch paste","flour and water paste","glitter glue","puffy paint","fabric glue","felt glue","eyelash glue","nail glue","denture adhesive","wig tape","fashion tape","double stick tape","mounting tape","command strip"],
+ }},
+ {q:"Name a sandwich filling", t:{
+  1:["ham","cheese"],
+  2:["peanut butter","tuna"],
+  3:["jam","jelly","egg","bacon","lettuce","tomato","peanut butter and jelly","pbj","ham and cheese","beef"],
+  4:["egg salad","chicken salad","tuna salad","salami","pastrami","nutella","mayo","mayonnaise","avocado","cucumber","pickles","onion","mustard","bologna","baloney","corned beef","egg mayo","tuna mayo","chicken mayo","blt","cheese and pickle","marmite","vegemite","honey","banana","turkey and cheese","melted cheese","swiss cheese","cheddar","american cheese","provolone"],
+  5:["prosciutto","mortadella","capicola","sopressata","liverwurst","braunschweiger","pate","hummus","falafel","pulled pork","bbq pork","brisket","meatballs","meatball","italian meats","antipasto","caprese","mozzarella","fresh mozzarella","pesto","sun dried tomatoes","roasted peppers","roasted red peppers","grilled vegetables","grilled veggies","sprouts","alfalfa sprouts","arugula","rocket","spinach","coleslaw","slaw","sauerkraut","kimchi","pickled onions","jalapenos","banana peppers","olives","olive tapenade","cream cheese","cream cheese and cucumber","smoked salmon","lox","shrimp","prawn","prawn mayo","crab","lobster","fried chicken","chicken tenders","chicken cutlet","schnitzel","fish fingers","fish sticks","fried fish","cod","sardines","anchovies","steak","philly cheesesteak","cheesesteak","gyro meat","lamb","doner","kebab meat","chorizo","ham hock","gammon","luncheon meat","spam","potted meat","deviled ham","chicken tikka","coronation chicken","curry chicken","buffalo chicken"],
+  6:["nduja","lardo","guanciale","speck","bresaola","coppa","finocchiona","porchetta","head cheese","souse","scrapple","goetta","loose meat","sloppy joe","maid rite","tavern meat","chow chow relish","piccalilli","branston pickle","s","stilton","brie and cranberry","camembert","goat cheese and honey","fig and goat cheese","pear and blue cheese","apple and cheddar","pimento cheese","beer cheese","obatzda","liptauer","benedictine spread","olivier salad","egg and cress","cress","watercress","cucumber and butter","radish and butter","banana and peanut butter","elvis","peanut butter banana bacon","fluffernutter","marshmallow fluff","fluff","cookie butter","biscoff","speculoos","apple butter","pumpkin butter","lemon curd","curd","marmalade","orange marmalade","quince paste","membrillo","guava paste","dulce de leche","condensed milk","kaya","kaya jam","coconut jam","pandan","ube jam","halva","tahini","tahini and honey","date syrup","silan","atar and labneh","labneh","tzatziki","taramasalata","baba ganoush","muhammara","ajvar","lutenitsa","zacusca","eggplant spread","mushroom pate","duck pate","foie gras","duck rillettes","rillettes","confit","chicken liver parfait","anchovy paste","s relish","shrimp paste","crab paste","fish paste","sandwich paste","beef paste","ham paste","tongue","ox tongue","black pudding","white pudding","lorne sausage","square sausage","bacon butty bacon","chip butty chips","chips","french fries","crisps","potato chips","crisp sandwich","fish finger butty","hash brown","tater tots","onion rings","beans","baked beans","spaghetti hoops","spaghetti","canned spaghetti","banana and sugar","sugar","sugar sandwich","condensed milk sandwich","sprinkles","fairy bread sprinkles","hundreds and thousands","chocolate sprinkles","hagelslag","chocolate flakes","flake","chip shop curry sauce","curry sauce","stuffing","turkey and stuffing","cranberry sauce","christmas leftovers","leftovers","meatloaf","mac and cheese","macaroni cheese"],
+ }},
+ {q:"Name an ice cream topping", t:{
+  1:["sprinkles","chocolate sauce"],
+  2:["whipped cream","cherry"],
+  3:["hot fudge","nuts","fudge","oreos","oreo","chocolate chips","strawberry sauce","strawberries","maraschino cherry","flake"],
+  4:["caramel sauce","butterscotch","peanuts","almonds","m&ms","gummy bears","cookie dough","brownie pieces","brownie bits","marshmallows","banana","bananas","honey","toffee sauce","toffee bits","chocolate","white chocolate","wafer","waffle cone pieces","cone","biscuit crumbs","cookie crumbs","crushed oreos","smarties","maltesers"],
+  5:["hot caramel","salted caramel","magic shell","chocolate dip","peanut butter sauce","peanut butter cups","s pieces","reeses","snickers pieces","kit kat pieces","crushed candy bars","heath bar","toffee crumble","praline","pecans","candied pecans","walnuts","pistachios","hazelnuts","crushed nuts","coconut flakes","shredded coconut","toasted coconut","granola","crushed graham crackers","graham cracker crumbs","cookie butter","biscoff crumbs","raspberry sauce","raspberry coulis","blueberries","raspberries","fresh fruit","fruit","mango","pineapple","pineapple sauce","kiwi","peaches","mint leaves","chocolate shavings","chocolate curls","cocoa powder","powdered sugar","cinnamon","rainbow sprinkles","chocolate sprinkles","jimmies","nonpareils","sugar pearls","edible glitter","pop rocks","nerds","sour candy","sour worms","gummy worms","jelly beans","licorice","marshmallow fluff","marshmallow sauce","meringue","brownie chunks","blondie pieces","cake pieces","doughnut pieces","churro bits","waffle pieces","stroopwafel","pretzels","crushed pretzels","bacon"],
+  6:["amarena cherries","luxardo cherries","griottines","morello cherries","affogato espresso","espresso shot","coffee syrup","rum sauce","brandy butter","creme de menthe","limoncello drizzle","olive oil","sea salt","flaky salt","maldon salt","tajin","chili flakes","chamoy","tamarind candy","li hing mui powder","matcha powder","hojicha powder","black sesame","sesame seeds","crushed halva","tahini drizzle","date syrup","silan","pomegranate molasses","pomegranate seeds","rose syrup","rose petals","orange blossom water","saffron threads","cardamom dust","pistachio paste","gianduja","nutella drizzle","ferrero pieces","crushed amaretti","amaretti","biscotti crumbs","cannoli shell pieces","panettone cubes","candied orange peel","candied ginger","crystallized ginger","candied violets","candied rose","marrons glaces","chestnut cream","creme de marrons","speculaas crumbs","gingerbread crumbs","lebkuchen","stollen bits","mochi pieces","mochi","boba","tapioca pearls","brown sugar boba","grass jelly","lychee jelly","rainbow jelly","nata de coco","red bean","adzuki beans","sweet red bean paste","condensed milk","evaporated milk","malted milk powder","ovaltine","milo powder","horlicks","crushed malt balls","whoppers","crushed butterfinger","butterfinger","crushed twix","twix pieces","rolo","caramello","crunchie bits","honeycomb","hokey pokey","cinder toffee","sponge candy","sea foam candy","peanut brittle","almond brittle","toffee brittle","croquant","nougat pieces","turron","divinity","fairy floss","cotton candy","candy floss","marshmallow cereal","lucky charms marshmallows","fruity pebbles","cocoa pebbles","cinnamon toast crunch","captain crunch","froot loops","frosted flakes","corn flakes","rice krispies","cocoa krispies","crushed cereal","churro dust","cinnamon sugar","demerara sugar","turbinado sugar","maple sugar","maple syrup","maple flakes","birch syrup","golden syrup","treacle","molasses","sorghum syrup","agave nectar","coconut nectar","yacon syrup","edible flowers","pansies","violas","lavender buds","dried lavender","bee pollen","honeycomb chunk","hot honey","habanero honey","yuzu zest","lemon zest","lime zest","orange zest","grapefruit segments","blood orange","passionfruit pulp","passionfruit","guava sauce","soursop","jackfruit","durian sauce","ube halaya","ube crumbs","pandan syrup","coconut caramel","vegan caramel","oat crumble","apple crumble topping","apple pie filling","cherry pie filling","blueberry compote","strawberry compote","mixed berry compote","fig compote","plum compote","rhubarb compote","stewed apples","poached pears","grilled peaches","bruleed banana","banana foster","bananas foster","rum raisins","soaked raisins","sultanas","currants","goji berries","mulberries","freeze dried strawberries","freeze dried raspberries","freeze dried mango","dragon fruit chips","banana chips","apple chips","coconut chips","cacao nibs","cocoa nibs","dark chocolate chunks","ruby chocolate","caramelized white chocolate","blonde chocolate","mexican chocolate","abuelita","dulce de leche","cajeta","arequipe","manjar","tres leches sauce","horchata drizzle","eggnog sauce","custard","creme anglaise","zabaglione","sabayon","pastry cream","clotted cream","double cream","creme fraiche","mascarpone","ricotta cream","cannoli cream","tiramisu cream","cheesecake pieces","cheesecake crumble","pie crust pieces","shortbread crumbs","digestive crumbs","hobnob crumbs","flapjack bits","granola clusters","muesli","chia seeds","hemp seeds","sunflower seeds","pepitas","pumpkin seeds","pine nuts","macadamias","brazil nuts","cashews","candied cashews","honey roasted peanuts","beer nuts"],
+ }},
+ {q:"Name a way to cook an egg", t:{
+  1:["scrambled","fried"],
+  2:["poached","omelette"],
+  3:["soft boiled","sunny side up","over easy","omelet"],
+  4:["over medium","over hard","deviled","coddled","steamed","microwaved","frittata","quiche","benedict"],
+  5:["shirred","en cocotte","basted","french scrambled","soft scrambled","slow scrambled","cloud eggs","egg in a hole","toad in a hole","egg in a basket","spanish omelette","french omelette","tortilla espanola","shakshuka","huevos rancheros","migas","egg drop soup","egg fried rice","fried rice egg","scotch egg","pickled","pickled egg","tea egg","soy egg","ramen egg","ajitsuke tamago","onsen egg","sous vide","sous vide egg","63 degree egg","egg custard","custard","flan","meringue","whipped","egg white omelette"],
+  6:["century egg","thousand year egg","balut","tamagoyaki","japanese rolled omelette","rolled omelette","dashimaki","omurice","oyakodon","chawanmushi","egg foo young","egg foo yung","fu yung","steamed egg custard","chinese steamed egg","gyeran jjim","korean steamed egg","gyeran mari","egg banjo","eggy bread","french toast","pain perdu","carbonara","pasta carbonara","stracciatella","egg ribbons","avgolemono","egg lemon soup","son in law eggs","khai look koei","thai crispy egg","crispy fried egg","pavlova","souffle","omelette souffle","souffle omelette","mont saint michel omelette","omelette de la mere poulard","hangtown fry","s special","denver omelette","western omelette","greek omelette","egg bhurji","anda bhurji","masala omelette","indian omelette","akoori","parsi eggs","egg curry","anda curry","nargisi kofta","turkish eggs","cilbir","menemen","strapatsada","ojja","chakchouka","egg tagine","eggah","kuku","kuku sabzi","persian herb frittata","ijjeh","egg dumpling","egg drop","stracciatella alla romana","zuppa pavese","consomme raft","coddled in cream","eggs en meurette","oeufs en meurette","poached in wine","oeufs mayonnaise","egg mayonnaise","oeuf mollet","mollet","deep fried egg","crispy poached egg","breaded poached egg","golden egg","smoked egg","cold smoked egg","cured egg yolk","salt cured yolk","soy cured yolk","grated cured yolk","confit egg yolk","olive oil poached","oil basted","butter basted","brown butter fried","olive oil fried","spanish fried egg","huevo frito","blistered egg","lacy egg","frazzled egg","crispy edge egg","steam basted","lid fried","egg on rice","tamago kake gohan","tkg","raw egg on rice","raw","rocky style","eggnog","stirred into soup","egg flower soup","hot spring egg","volcanic egg","black egg","owakudani egg","hakone black egg","ostrich egg omelette","quail egg fried","duck egg boiled","goose egg scrambled"],
+ }},
+ {q:"Name a wild cat", t:{
+  1:["lion","tiger"],
+  2:["leopard","jaguar"],
+  3:["lynx","cougar","bobcat","puma","mountain lion","black panther"],
+  4:["ocelot","wildcat","wild cat","caracal","serval","white tiger","bengal tiger","siberian tiger"],
+  5:["clouded leopard","margay","jaguarundi","fishing cat","sand cat","pallas cat","s cat","manul","golden cat","asian golden cat","african golden cat","leopard cat","jungle cat","swamp cat","kodkod","oncilla","amur leopard","persian leopard","javan leopard","sri lankan leopard","indochinese tiger","malayan tiger","sumatran tiger","south china tiger","asiatic lion","barbary lion","florida panther"],
+  6:["rusty spotted cat","black footed cat","flat headed cat","bay cat","borneo bay cat","marbled cat","chinese mountain cat","european wildcat","scottish wildcat","african wildcat","asiatic wildcat","iberian lynx","eurasian lynx","canada lynx","spanish lynx","pampas cat","andean mountain cat","andean cat","gato andino","colocolo","guina","tigrina","southern tigrina","northern tigrina","pantanal cat","iriomote cat","tsushima cat","amur leopard cat","sunda leopard cat","caffre cat","desert lynx"],
+ }},
+ {q:"Name a type of weather", t:{
+  1:["rain","sunny"],
+  2:["cloudy","windy"],
+  3:["thunderstorm","fog","hail","hurricane","tornado","lightning","thunder","rainy","hot","cold","sunshine"],
+  4:["drizzle","sleet","blizzard","heatwave","heat wave","frost","humid","humidity","mist","misty","foggy","showers","downpour","gale","breeze","breezy","freezing","ice storm","snowstorm","partly cloudy","clear","cyclone","typhoon"],
+  5:["thundersnow","flash flood","flood","flooding","drought","dust storm","sandstorm","whiteout","black ice","freezing rain","freezing fog","wind chill","heat index","muggy","sultry","scorching","sweltering","arctic blast","cold snap","cold front","warm front","high pressure","low pressure","squall","tempest","easter","northeaster","waterspout","dust devil","tropical storm","tropical depression","supercell","microburst","hailstorm","graupel","rime","hoarfrost","dew","morning dew","sun shower","heat lightning","sheet lightning","fork lightning","dry lightning","thunderhead","cumulonimbus"],
+  6:["derecho","haboob","bomb cyclone","bombogenesis","polar vortex","atmospheric river","pineapple express","el nino","la nina","chinook","foehn","fohn wind","santa ana winds","diablo winds","mistral","sirocco","harmattan","khamsin","simoom","shamal","bora","buran","pampero","zonda","berg wind","brickfielder","fremantle doctor","southerly buster","wester","levanter","tramontane","etesian","meltemi","gregale","libeccio","ostro","ponente","levante","vendavale","williwaw","katabatic wind","anabatic wind","valley breeze","mountain breeze","land breeze","sea breeze","lake effect snow","ocean effect snow","snow squall","snowburst","diamond dust","ice fog","pogonip","freezing drizzle","ice pellets","snow grains","snow pellets","soft hail","virga","mammatus","lenticular clouds","asperitas","undulatus","kelvin helmholtz clouds","morning glory cloud","roll cloud","shelf cloud","wall cloud","funnel cloud","landspout","gustnado","fire whirl","firenado","pyrocumulonimbus","pyrocumulus","heat burst","wet microburst","dry microburst","downburst","straight line winds","gust front","outflow boundary","dry line","occluded front","stationary front","omega block","blocking high","cutoff low","upper level low","shortwave trough","ridge","trough","jet stream","polar jet","subtropical jet","sudden stratospheric warming","stratospheric warming","indian summer","false spring","blackberry winter","dogwood winter","january thaw","june gloom","may gray","marine layer","advection fog","radiation fog","valley fog","tule fog","sea fog","steam fog","arctic sea smoke","frost quake","cryoseism","thundersleet","ball lightning","s fire","sprites","blue jets","elves lightning","anticrepuscular rays","crepuscular rays","sun pillar","sun dog","parhelion","moon dog","paraselene","halo 22 degree","circumzenithal arc","fire rainbow","circumhorizontal arc","fogbow","moonbow","glory optical","brocken spectre","mirage","fata morgana","inferior mirage","superior mirage","looming","green flash","alpenglow","belt of venus"],
+ }},
+ {q:"Name a hobby", t:{
+  1:["reading","painting"],
+  2:["cooking","drawing"],
+  3:["gardening","photography","hiking","knitting","writing","baking","swimming","dancing","singing","running","cycling","sports","video games"],
+  4:["sewing","camping","birdwatching","bird watching","yoga","chess","collecting","crafts","crafting","pottery","woodworking","golf","tennis","skiing","surfing","skateboarding","climbing","rock climbing","traveling","travelling","watching movies","watching tv","listening to music","playing guitar","playing piano","exercise","working out","gym","weightlifting","board games","puzzles","jigsaw puzzles","crosswords","sudoku","scrapbooking","journaling","blogging","coding"],
+  5:["crocheting","crochet","embroidery","cross stitch","quilting","calligraphy","origami","model building","model trains","model airplanes","lego","stamp collecting","coin collecting","card collecting","antiquing","thrifting","metal detecting","geocaching","astronomy","stargazing","astrophotography","beekeeping","homebrewing","brewing","winemaking","fermenting","pickling","bread making","sourdough","cake decorating","candle making","soap making","jewelry making","leatherworking","whittling","wood carving","archery","fencing","martial arts","boxing","kayaking","canoeing","sailing","scuba diving","snorkeling","free diving","paddleboarding","skating","ice skating","rollerblading","parkour","bouldering","mountaineering","backpacking","foraging","mushroom hunting","hunting","falconry","horseback riding","horse riding","dog training","volunteering","languages","learning languages","magic tricks","juggling","acting","theater","improv","stand up comedy","podcasting","filmmaking","video editing","animation","graphic design","3d printing","robotics","electronics","ham radio","djing","music production","songwriting","rapping","beatboxing"],
+  6:["lock picking","lockpicking","speedcubing","s cube","cardistry","sleight of hand","pen spinning","yo yoing","kendama","slacklining","tightrope walking","unicycling","pogo sticking","stilt walking","fire spinning","poi spinning","flow arts","hooping","hula hooping","aerial silks","trapeze","pole fitness","acroyoga","contortion","breakdancing","ballroom dancing","swing dancing","salsa dancing","tango","line dancing","tap dancing","irish dancing","morris dancing","clogging","belly dancing","flamenco","vogueing","shuffling","krumping","larping","cosplay","reenactment","historical reenactment","civil war reenactment","medieval combat","hema","buhurt","airsoft","paintball","nerf","laser tag","escape rooms","puzzle hunts","trivia","pub quiz","competitive eating","bbq competitions","fantasy football","fantasy sports","esports","speedrunning","game modding","rom hacking","emulation","retro gaming","arcade collecting","pinball","tabletop rpg","dungeons and dragons","dnd","warhammer","miniature painting","terrain building","dice collecting","tarot","astrology","crystal collecting","rock collecting","rockhounding","lapidary","fossil hunting","meteorite hunting","gold panning","prospecting","mudlarking","beachcombing","sea glass collecting","shell collecting","pressed flowers","flower pressing","herbarium","bonsai","ikebana","flower arranging","terrarium building","vivarium","aquascaping","fishkeeping","aquariums","reef keeping","shrimp keeping","ant keeping","entomology","butterfly collecting","moth watching","mothing","herping","birding big year","twitching","plane spotting","train spotting","ship spotting","storm chasing","cloud watching","aurora chasing","eclipse chasing","ghost hunting","urbex","urban exploration","caving","spelunking","canyoneering","coasteering","wild swimming","cold plunging","ice swimming","sauna","breathwork","meditation","tai chi","qigong","pilates","calisthenics","parkour freerunning","freerunning","tricking","trampoline","gymnastics","cheer","baton twirling","color guard","marching band","barbershop singing","a cappella","choir","opera singing","yodeling","throat singing","whistling","handbells","bell ringing","campanology","carillon","organ playing","harpsichord","lute playing","ukulele","banjo","mandolin","dulcimer","autoharp","theremin","synthesizers","modular synth","circuit bending","chiptune","field recording","foley","sound design","voice acting","audiobook narration","asmr","whittling spoons","spoon carving","green woodworking","bowl turning","woodturning","marquetry","intarsia","pyrography","wood burning","chip carving","scrimshaw","engraving","etching","printmaking","linocut","woodcut","screen printing","letterpress","bookbinding","paper making","marbling","paper marbling","quilling","papercraft","kirigami","pop up cards","cardmaking","rubber stamping","wax sealing","fountain pens","pen collecting","ink collecting","handwriting","penmanship","spencerian script","copperplate","brush lettering","sign painting","mural painting","plein air painting","watercolor","oils","acrylic pouring","encaustic","fresco","egg tempera","gilding","iconography","mosaic","stained glass","glass blowing","lampworking","bead making","enameling","cloisonne","chasing and repousse","silversmithing","goldsmithing","blacksmithing","bladesmithing","knife making","armoring","chainmail","chainmaille","tablet weaving","inkle weaving","weaving","spinning yarn","spinning","dyeing","natural dyeing","indigo dyeing","shibori","batik","block printing","tie dye","felting","needle felting","wet felting","rug hooking","rug tufting","tufting","punch needle","latch hook","macrame","tatting","bobbin lace","lacemaking","netting","nalbinding","sprang","braiding","kumihimo","friendship bracelets","paracord","knot tying","fancy ropework","marlinspike","canvas work","upholstery","furniture restoration","antique restoration","clock repair","horology","watchmaking","watch collecting","typewriter collecting","camera collecting","film photography","darkroom","developing film","cyanotype","tintype","wet plate","pinhole photography","lomography","instant photography","polaroid","stereoscopy","drone photography","fpv drones","drone racing","rc cars","rc planes","rc boats","slot cars","model rockets","rocketry","high power rocketry","amateur astronomy","telescope making","mirror grinding","radio astronomy","satellite tracking","iss spotting","meteor watching","variable star observing","citizen science","weather station","home automation","raspberry pi","arduino","microcontrollers","pcb design","soldering","retrocomputing","vintage computers","mechanical keyboards","keyboard building","keycap collecting","pc building","overclocking","homelab","self hosting","linux","open source contributing","game development","pixel art","voxel art","blender 3d","digital sculpting","vr","virtual reality","flight simulators","sim racing","train simulators","speedcubing blindfolded","memory sports","memory palace","mental math","speed math","mental calculation","sudoku competitive","crossword construction","puzzle making","escape room design","maze design","cartography","map collecting","globe collecting","flag collecting","vexillology","heraldry","genealogy","family history","archival research","local history","oral history","linguistics hobby","conlanging","constructed languages","esperanto","toki pona","shorthand","stenography","morse code","cryptography","codebreaking","puzzle ciphers","geohashing","highpointing","peak bagging","munro bagging","county highpointing","trigpointing","waymarking","postcrossing","penpals","letter writing","mail art","philately","deltiology","postcard collecting","ephemera","ticket stub collecting","vinyl collecting","record collecting","cassette collecting","cd collecting","minidisc","laserdisc collecting","vhs collecting","movie memorabilia","autograph collecting","sports memorabilia","funko pops","action figures","dolls","doll making","dollhouse","miniatures","dioramas","model railroading","n scale","ho scale","garden railway","live steam","traction engines","steam engines","stationary engines","tractor restoration","car restoration","classic cars","hot rods","lowriders","motorcycles","cafe racers","vespa","scooters","bicycles vintage","fixed gear","bike packing","bikepacking","cycle touring","randonneuring","audax","gravel riding","mountain biking","downhill","bmx","trials riding","track cycling","velodrome","triathlon","duathlon","aquathlon","swimrun","obstacle course racing","spartan race","tough mudder","ultramarathon","trail running","fell running","orienteering","rogaining","adventure racing","fastpacking","thru hiking","section hiking","long distance walking","pilgrimage","camino","nordic walking","snowshoeing","cross country skiing","ski touring","backcountry skiing","telemark","dog sledding","skijoring","ice climbing","mixed climbing","dry tooling","via ferrata","canyoning","packrafting","whitewater kayaking","sea kayaking","kayak fishing","fly fishing","tenkara","ice fishing","spearfishing","crabbing","clamming","seaweed foraging","coastal foraging","shellfish gathering"],
+ }},
+ {q:"Name a type of nut", t:{
+  1:["peanut","almond"],
+  2:["walnut","pecan"],
+  3:["hazelnut","macadamia","brazil nut"],
+  4:["pine nut","acorn","coconut","almonds","peanuts","walnuts"],
+  5:["pili nut","tiger nut","ginkgo nut","kola nut","betel nut","candlenut","hickory nut","butternut","beechnut","filbert","marcona almond","black walnut"],
+  6:["pili","baru nut","sacha inchi","mongongo","marula nut","shea nut","illipe nut","kluwak","pangium","paradise nut","sapucaia","monkey pot nut","bunya nut","araucaria nut","pinon","pinyon","korean pine nut","stone pine nut","cedar nut","water caltrop","singhara","ling nut","lotus seed","fox nut","makhana","gorgon nut","chilgoza","cream nut","cola nut","dika nut","ogbono","irvingia","njangsa","akpi","castanha"],
+ }},
+ {q:"Name a superpower", t:{
+  1:["flying","invisibility"],
+  2:["teleportation","mind reading"],
+  3:["flight","super speed","telekinesis","laser eyes","x ray vision","time travel","shapeshifting","healing"],
+  4:["telepathy","mind control","invincibility","fire powers","ice powers","freezing things","breathing underwater","talking to animals","super hearing","night vision","stretching","elasticity","force fields","walking through walls","phasing","regeneration","controlling fire","controlling water","controlling weather"],
+  5:["pyrokinesis","cryokinesis","hydrokinesis","electrokinesis","lightning powers","electricity control","earth bending","water bending","fire bending","air bending","gravity control","magnetism","metal control","plant control","animal control","duplication","cloning yourself","size changing","shrinking","growing giant","super intelligence","photographic memory","precognition","seeing the future","future sight","clairvoyance","astral projection","dream walking","dream control","possession","soul swapping","body swapping","energy blasts","energy absorption","power absorption","power mimicry","copying powers","adaptation","wall crawling","spider sense","danger sense","echolocation","sonic scream","super breath","heat vision","freeze breath","poison immunity","toxin immunity","bulletproof skin","diamond skin","stone skin","metal skin","rubber body","liquid body","gas form","smoke form","shadow form","light manipulation","darkness control","shadow control","portal creation","portals","dimension hopping","probability manipulation","luck manipulation","good luck powers","reality warping","matter manipulation","transmutation","turning things to gold","midas touch"],
+  6:["chronokinesis","time manipulation","time stopping","stopping time","time loops","age manipulation","biokinesis","technokinesis","technopathy","talking to machines","umbrakinesis","photokinesis","sound manipulation","vibration control","seismic powers","earthquake generation","tectonic control","lava control","magma manipulation","geokinesis","aerokinesis","atmokinesis","storm creation","tornado generation","hurricane control","cosmic awareness","omniscience","omnipotence","omnipresence","bilocation","multilocation","quantum tunneling","phase shifting","molecular control","atomic manipulation","antimatter generation","energy conversion","kinetic absorption","momentum control","friction control","density control","mass manipulation","weight control","intangibility","density shifting","vector manipulation","force redirection","attack reflection","damage transferal","pain transferal","pain suppression","memory manipulation","memory erasing","mind wiping","knowledge absorption","skill absorption","instant mastery","language comprehension","omnilingualism","speaking every language","animal transformation","partial transformation","biological manipulation","bone manipulation","blood control","blood bending","hemokinesis","nerve control","paralysis touch","sleep induction","fear inducement","emotion control","empathy powers","emotion absorption","pheromone control","charm powers","persuasion","silver tongue","command voice","compulsion","hypnosis","mesmerism","illusion casting","illusions","holograms","invisibility cloaking","camouflage","chameleon powers","mimicry","voice mimicry","appearance theft","face stealing","disguise mastery","summoning","conjuration","creation powers","object creation","weapon creation","construct creation","golem creation","necromancy","raising the dead","ghost communication","speaking to the dead","mediumship","spirit sight","aura reading","soul sight","life detection","death sense","resurrection","self resurrection","phoenix rebirth","rebirth","reincarnation control","life force absorption","energy vampirism","youth absorption","age stealing","life extension","longevity","agelessness","unaging","undying","unkillable","regeneration factor","healing factor","instant healing","wound transferal","healing others","healing touch","life giving","plant growth","flora generation","chlorokinesis","fungus control","bacteria control","disease immunity","all immunity","absolute defense","impenetrable skin","forcefield generation","barrier creation","shield projection","deflection","absorption shield","counter attack","power negation","power nullification","anti magic","magic immunity","spell breaking","curse breaking","blessing bestowal","miracle working","divine powers","godhood","ascension","pocket dimensions","dimension creation","world building powers","terraforming","planet moving","star creation","supernova generation","black hole creation","gravity wells","event horizon control","space folding","wormhole creation","ftl travel","faster than light","light speed","warp speed","hyper speed","infinite speed","quantum leaping","timeline jumping","multiverse travel","parallel world access","mirror world access","dream world access","astral realm access","spirit realm access","underworld access","summon lightning","call thunder","solar manipulation","sun powers","lunar powers","moon manipulation","tidal control","star power","starlight manipulation","cosmic energy","dark energy control","dark matter manipulation","antimatter touch","radiation control","nuclear powers","atomic breath","plasma generation","ion control","particle manipulation","molecular acceleration","heat generation","thermal control","absolute zero touch","freezing aura","cold generation","season control","nature communion","gaia connection","planetary awareness","ley line tapping","magic sensing","mana manipulation","chi control","ki blasts","aura projection","spirit energy","soul fire","holy fire","hellfire","foxfire","will o wisp generation","ectoplasm generation","ghost physiology","phantom form","spectral touch","haunting","poltergeist powers","object animation","toy animation","statue animation","painting travel","photo travel","mirror travel","shadow travel","smoke travel","water travel","lightning travel","fire travel","teleport via elements","elemental body","fusion","power fusion","combining with others","symbiosis","swarm control","insect control","hive mind","collective consciousness","mind network","psychic link","soul bond","familiar bond","beast taming","dragon taming","monster taming","kaiju control","giant form","colossal size","ant size","atom size","quantum size","size immunity"],
+ }},
 ];
 
 /* ================= NORMALIZATION & MATCHING ================= */
@@ -767,8 +982,7 @@ function pickPrompts(rand, offset = 0){
 }
 
 /* ================= STATE ================= */
-const DAILY_RUNS = 3;          // launches per day, each with a disjoint prompt set
-let dailyRun = 0;              // index of the daily run being played
+let dailyRun = 0;              // index of the daily run being played (unlimited)
 let mode = 'daily';            // 'daily' | 'free'
 let prompts = [];
 let round = 0;
@@ -1425,9 +1639,12 @@ function startGame(m){
   mode = m;
   let offset = 0, seed;
   if(m === 'daily'){
-    dailyRun = Math.min(dailyData().runs.length, DAILY_RUNS - 1);
-    offset = dailyRun * ROUNDS;
-    seed = 'apogee-' + todayKey();
+    // unlimited launches: cycle through disjoint 7-prompt sets, then reshuffle
+    dailyRun = dailyData().runs.length;
+    const setCount = Math.floor(BANK.length / ROUNDS);
+    offset = (dailyRun % setCount) * ROUNDS;
+    const shuffleIdx = Math.floor(dailyRun / setCount);
+    seed = 'apogee-' + todayKey() + (shuffleIdx ? '-s' + shuffleIdx : '');
   } else {
     seed = 'free-' + Math.random();
   }
@@ -1450,6 +1667,8 @@ function startRound(){
   const input = $('answerInput');
   input.value = '';
   input.disabled = false;
+  input.classList.remove('shake');
+  $('answerError').textContent = '';
   $('btnSubmit').disabled = false;
   input.focus({preventScroll:true});
   startTimer();
@@ -1468,17 +1687,32 @@ function startTimer(){
     if(left <= 0){ clearInterval(timerId); submitRound(true); }
   }, 100);
 }
+function nudge(msg){
+  const err = $('answerError');
+  err.textContent = msg;
+  const input = $('answerInput');
+  input.classList.remove('shake');
+  void input.offsetWidth;   // restart the animation
+  input.classList.add('shake');
+}
 function submitRound(timedOut){
   if(roundLocked) return;
-  roundLocked = true;
-  clearInterval(timerId);
   const input = $('answerInput');
-  input.disabled = true;
-  $('btnSubmit').disabled = true;
-  input.blur();
   const raw = input.value.trim();
   const p = prompts[round];
   const {tier, pts, canon, fuzzy} = scoreAnswer(p, raw);
+  if(!timedOut && tier === 0){
+    // not recognised — keep the round alive so they can try again
+    nudge(raw ? 'Answer not recognised — try another!' : 'Type an answer first!');
+    input.focus({preventScroll:true});
+    input.select();
+    return;
+  }
+  roundLocked = true;
+  clearInterval(timerId);
+  input.disabled = true;
+  $('btnSubmit').disabled = true;
+  input.blur();
   score += pts;
   results.push({q:p.q, answer:raw, tier, pts});
   if(navigator.vibrate && pts > 0){ try{ navigator.vibrate(tier * 10); }catch(e){} }
@@ -1522,7 +1756,7 @@ function endGame(){
 function renderEnd(finalScore, finalResults){
   const km = finalScore * KM_PER_POINT;
   $('endEyebrow').textContent = mode === 'daily'
-    ? `Daily launch ${dailyRun+1} of ${DAILY_RUNS} · ${todayKey()}`
+    ? `Launch ${dailyRun+1} · ${todayKey()}`
     : 'Free play flight';
   $('endAltNum').textContent = fmt(km);
   $('endZone').textContent = 'You reached: ' + zoneFor(km).name;
@@ -1545,20 +1779,21 @@ function renderEnd(finalScore, finalResults){
     holder.appendChild(row);
   });
   $('btnAgain').hidden = false;
-  const left = mode === 'daily' ? DAILY_RUNS - dailyData().runs.length : 0;
-  $('btnAgain').textContent = left > 0
-    ? `Next launch (${DAILY_RUNS - left + 1} of ${DAILY_RUNS})`
-    : 'Free play again';
+  $('btnAgain').textContent = mode === 'daily' ? 'Launch again' : 'Free play again';
   $('shareToast').textContent = '';
-  $('nextLaunch').textContent = mode === 'daily'
-    ? (left > 0 ? `${left} daily ${left === 1 ? 'launch' : 'launches'} left — fresh prompts each one.`
-                : `All ${DAILY_RUNS} launches flown — new prompts tomorrow. Free play is unlimited.`)
-    : '';
+  if(mode === 'daily'){
+    const runs = dailyData().runs;
+    const best = runs.reduce((a,b) => Math.max(a, b.score), 0);
+    $('nextLaunch').textContent =
+      `${runs.length} ${runs.length === 1 ? 'launch' : 'launches'} today · best ${fmt(best*KM_PER_POINT)} km — fresh prompts every run.`;
+  } else {
+    $('nextLaunch').textContent = '';
+  }
 }
 function shareText(){
   const km = fmt(score * KM_PER_POINT);
   const grid = results.map(r => TIER_EMOJI[r.tier]).join('');
-  const label = mode === 'daily' ? `Apogee ${todayKey()} · Launch ${dailyRun+1}/${DAILY_RUNS}` : 'Apogee (free play)';
+  const label = mode === 'daily' ? `Apogee ${todayKey()} · Launch ${dailyRun+1}` : 'Apogee (free play)';
   return `🚀 ${label}\n${grid}\nAltitude: ${km} km — ${zoneFor(score*KM_PER_POINT).name}`;
 }
 async function doShare(){
@@ -1577,44 +1812,25 @@ async function doShare(){
 
 /* ================= HOME / DAILY LOCK ================= */
 function refreshHome(){
-  const done = dailyData().runs.length;
-  $('playedNote').hidden = done === 0;
-  if(done === 0){
-    $('btnDaily').textContent = "Today's launch";
-  } else if(done < DAILY_RUNS){
-    $('btnDaily').textContent = `Daily launch ${done+1} of ${DAILY_RUNS}`;
-    $('playedNote').textContent = `${done} of ${DAILY_RUNS} launches flown today.`;
-  } else {
-    $('btnDaily').textContent = "View today's best";
-    $('playedNote').textContent = `All ${DAILY_RUNS} launches flown — new prompts tomorrow.`;
+  const runs = dailyData().runs;
+  $('playedNote').hidden = runs.length === 0;
+  $('btnDaily').textContent = runs.length === 0 ? "Today's launch" : 'Launch again';
+  if(runs.length){
+    const best = runs.reduce((a,b) => Math.max(a, b.score), 0);
+    $('playedNote').textContent =
+      `${runs.length} ${runs.length === 1 ? 'launch' : 'launches'} flown today · best ${fmt(best*KM_PER_POINT)} km`;
   }
 }
-$('btnDaily').addEventListener('click', ()=>{
-  const d = dailyData();
-  if(d.runs.length >= DAILY_RUNS){
-    const best = d.runs.reduce((a,b) => b.score > a.score ? b : a);
-    mode = 'daily';
-    dailyRun = d.runs.indexOf(best);
-    score = best.score; results = best.results;
-    renderEnd(best.score, best.results);
-    show('end');
-    camKm = best.score * KM_PER_POINT;
-    syncHud();
-  } else {
-    startGame('daily');
-  }
-});
+$('btnDaily').addEventListener('click', ()=> startGame('daily'));
 $('btnFree').addEventListener('click', ()=> startGame('free'));
 $('btnHowto').addEventListener('click', ()=> show('howto'));
 $('btnHowtoBack').addEventListener('click', ()=> show('home'));
 $('btnSubmit').addEventListener('click', ()=> submitRound(false));
 $('answerInput').addEventListener('keydown', e => { if(e.key === 'Enter') submitRound(false); });
+$('answerInput').addEventListener('input', () => { $('answerError').textContent = ''; });
 $('btnNext').addEventListener('click', nextRound);
 $('btnShare').addEventListener('click', doShare);
-$('btnAgain').addEventListener('click', ()=>{
-  if(mode === 'daily' && dailyData().runs.length < DAILY_RUNS) startGame('daily');
-  else startGame('free');
-});
+$('btnAgain').addEventListener('click', ()=> startGame(mode === 'daily' ? 'daily' : 'free'));
 $('btnHome').addEventListener('click', ()=>{ camKm = 0; climbAnim = null; rocketState = 'idle'; syncHud(); refreshHome(); show('home'); });
 refreshHome();
 </script>
