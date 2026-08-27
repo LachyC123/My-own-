@@ -791,16 +791,17 @@ function load(k){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(
 
 /* ================= SCENE ENGINE =================
    A world-space ascent: the camera follows the rocket up a 7,000 km column.
-   Low altitudes are stretched on a log scale so liftoff is scenic; the
-   emptiness of space is real, so landmarks (ISS, satellites, moon) and
-   speed effects carry the high-altitude climbs. */
+   The scale is LINEAR in km (= points), so the screen distance travelled is
+   always proportional to the answer's rarity: a +100 Legendary climbs
+   exactly 20x farther than a +5 Common, whenever it happens. */
 const sky = $('skyCanvas');
 const ctx = sky.getContext('2d');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let W = 0, H = 0;
 let stars = [];
-const fY   = km => 900 * Math.log1p(km / 8);          // km → world px
-const fInv = y  => 8 * Math.expm1(y / 900);           // world px → km
+const PX_PER_KM = 2.4;
+const fY   = km => km * PX_PER_KM;                     // km → world px
+const fInv = y  => y / PX_PER_KM;                      // world px → km
 const F_MAX = fY(7000);
 let camKm = 0;
 let rocketState = 'idle';   // idle | boost | sputter
@@ -825,17 +826,19 @@ function resizeSky(){
 
 /* ---- scenery (deterministic per game, so daily players share a sky) ---- */
 let world = null;
+/* scenery altitudes are picked for pacing on the linear scale, keeping the
+   real-world order: clouds → plane → balloon → aurora → ISS → sats → moon */
 function genWorld(rand){
   const clouds = [];
-  for(let i=0;i<26;i++) clouds.push({km:1.2+rand()*14, x:rand()*1.3-.15, s:.5+rand()*1.1, drift:(rand()-.5)*10});
+  for(let i=0;i<26;i++) clouds.push({km:8+rand()*150, x:rand()*1.3-.15, s:.5+rand()*1.1, drift:(rand()-.5)*10});
   const birds = [];
-  for(let i=0;i<5;i++) birds.push({km:.8+rand()*2.6, x:.1+rand()*.8, ph:rand()*6.3});
+  for(let i=0;i<5;i++) birds.push({km:3+rand()*26, x:.1+rand()*.8, ph:rand()*6.3});
   const sats = [];
   for(let i=0;i<9;i++) sats.push({km:650+rand()*5600, x:.12+rand()*.76, rot:rand()*6.3, s:.7+rand()*.7});
   return {
     clouds, birds, sats,
-    plane:{km:9.5+rand()*3, speed:.02+rand()*.012, ph:rand(), dir:rand()<.5?1:-1},
-    balloon:{km:27+rand()*8, x:.2+rand()*.6},
+    plane:{km:80+rand()*30, speed:.02+rand()*.012, ph:rand(), dir:rand()<.5?1:-1},
+    balloon:{km:230+rand()*60, x:.2+rand()*.6},
     iss:{km:400, x:.3+rand()*.4},
   };
 }
@@ -866,7 +869,7 @@ function animateClimb(toKm){
     const fromKm = camKm;
     if(reduceMotion || toKm <= fromKm + .01){ camKm = toKm; syncHud(); res(); return; }
     const px = fY(toKm) - fY(fromKm);
-    const dur = Math.min(3200, 1500 + px / 2.2);
+    const dur = Math.min(3400, 900 + px * 1.05);
     climbAnim = {fromY:fY(fromKm), toY:fY(toKm), start:performance.now(), dur, res};
     rocketState = 'boost';
   });
@@ -958,7 +961,7 @@ function drawRingedPlanet(alpha, t){
   ctx.globalAlpha = 1;
 }
 function drawAurora(t){
-  for(const rb of [{km:100, col:'111,227,168'}, {km:132, col:'155,140,240'}]){
+  for(const rb of [{km:290, col:'111,227,168'}, {km:345, col:'155,140,240'}]){
     const yy = sy(rb.km);
     if(yy < -80 || yy > H+80) continue;
     ctx.save();
@@ -1112,8 +1115,8 @@ function frame(ts){
   }
   if(sputterT > 0){ sputterT -= dt; if(sputterT <= 0 && rocketState === 'sputter') rocketState = 'idle'; }
 
-  // sky
-  const prog = Math.min(1, fY(camKm) / F_MAX);
+  // sky darkens early (space is black well before 7,000 km), then holds
+  const prog = Math.min(1, Math.pow(camKm / 7000, .35));
   const {top, bot} = skyColors(prog);
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, `rgb(${top.join(',')})`);
