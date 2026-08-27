@@ -271,7 +271,7 @@
       <p class="eyebrow">Mission briefing</p>
       <h2>How to play</h2>
       <p><strong>7 prompts, 20 seconds each.</strong> Every prompt is a category — type one answer before the clock runs out.</p>
-      <p>There are no wrong answers among valid ones — only <strong>common or rare</strong>. The rarer your answer, the more thrust you get. An answer we don't recognize scores nothing.</p>
+      <p>There are no wrong answers among valid ones — only <strong>common or rare</strong>. The rarer your answer, the more thrust you get. An answer we don't recognize scores nothing — but don't sweat spelling, close typos still count.</p>
       <p>Every point lifts your probe <strong>10&nbsp;km</strong>. A perfect 700 reaches <strong>7,000&nbsp;km</strong> — deep space.</p>
       <div class="tier-table" id="tierTable"></div>
       <button class="btn ghost" id="btnHowtoBack">Back</button>
@@ -534,7 +534,126 @@ const BANK = [
   3:['taxi','duck','rubber duck','bee','butter','gold'],
   4:['pineapple','canary','mustard','daffodil','egg yolk','highlighter','caution sign','pikachu'],
   5:['post it note','tennis ball','dandelion','honey','bumblebee','banana peel','minion','traffic light','raincoat','saffron'],
-  6:['goldenrod','yield sign','yolk','turmeric','amber','sulfur','hazmat suit','pencil','buttercup','lemonade','ducky','custard','marigold','hard hat','spongebob']}}
+  6:['goldenrod','yield sign','yolk','turmeric','amber','sulfur','hazmat suit','pencil','buttercup','lemonade','ducky','custard','marigold','hard hat','spongebob']}},
+ {q:'Name a color', t:{
+  1:['red','blue','green'],
+  2:['yellow','purple','orange','pink'],
+  3:['black','white','brown','gray'],
+  4:['teal','turquoise','magenta','gold','silver','maroon','navy','violet'],
+  5:['indigo','lavender','crimson','beige','coral','olive','mint','salmon','mustard','burgundy'],
+  6:['chartreuse','vermilion','periwinkle','cerulean','ochre','mauve','taupe','fuchsia','aquamarine','amber','scarlet','khaki','sepia','viridian','cobalt','ultramarine']}},
+ {q:'Name a country in Asia', t:{
+  1:['china','japan','india'],
+  2:['south korea','thailand','vietnam'],
+  3:['indonesia','philippines','malaysia','singapore','pakistan','korea'],
+  4:['nepal','sri lanka','bangladesh','cambodia','mongolia','taiwan','saudi arabia','israel','iran','iraq'],
+  5:['laos','myanmar','kazakhstan','uzbekistan','jordan','lebanon','qatar','kuwait','oman','bhutan','north korea','afghanistan','united arab emirates'],
+  6:['kyrgyzstan','tajikistan','turkmenistan','brunei','maldives','timor leste','east timor','bahrain','yemen','syria','armenia','azerbaijan','georgia','palestine']}},
+ {q:'Name a capital city', t:{
+  1:['london','paris','washington dc'],
+  2:['tokyo','rome','madrid','berlin'],
+  3:['moscow','beijing','ottawa','canberra','dublin','athens'],
+  4:['cairo','lisbon','vienna','oslo','stockholm','amsterdam','brasilia','mexico city','seoul','bangkok'],
+  5:['helsinki','warsaw','prague','budapest','wellington','nairobi','buenos aires','santiago','hanoi','manila','copenhagen','brussels'],
+  6:['ulaanbaatar','reykjavik','tashkent','astana','kathmandu','thimphu','vaduz','ljubljana','bratislava','tbilisi','yerevan','abuja','pretoria','suva','apia','port moresby']}},
+ {q:'Name something in a classroom', t:{
+  1:['desk','chair','teacher'],
+  2:['whiteboard','pencil','book','blackboard'],
+  3:['student','pen','paper','computer','backpack','chalk'],
+  4:['eraser','ruler','globe','poster','projector','notebook','crayons','clock'],
+  5:['stapler','glue','scissors','bookshelf','marker','calculator','bulletin board','pencil sharpener','smartboard'],
+  6:['protractor','compass','abacus','overhead projector','hall pass','cubby','easel','flashcards','atlas','beaker','terrarium','class hamster']}},
+ {q:'Name a tool', t:{
+  1:['hammer','screwdriver','wrench'],
+  2:['saw','drill','pliers'],
+  3:['tape measure','level','shovel','axe','ladder'],
+  4:['chisel','crowbar','clamp','file','sander','utility knife','allen key','socket wrench'],
+  5:['hacksaw','mallet','vise','trowel','plane','wire cutters','stud finder','caulking gun','ratchet'],
+  6:['awl','adze','auger','spokeshave','jigsaw','angle grinder','tin snips','bolt cutters','drawknife','tamper','reamer','pry bar','torque wrench','pipe wrench']}},
+ {q:'Name a tree', t:{
+  1:['oak','pine','maple'],
+  2:['palm','birch','willow'],
+  3:['apple','cherry','cedar','spruce','elm'],
+  4:['redwood','fir','ash','walnut','magnolia','sequoia','aspen','poplar'],
+  5:['sycamore','beech','dogwood','eucalyptus','cypress','juniper','chestnut','hickory','olive','mahogany'],
+  6:['baobab','ginkgo','larch','alder','hornbeam','yew','acacia','banyan','tamarack','hawthorn','linden','rowan','catalpa','monkey puzzle','jacaranda','bristlecone pine']}},
+ {q:'Name a gemstone', t:{
+  1:['diamond','ruby','emerald'],
+  2:['sapphire','pearl','amethyst'],
+  3:['topaz','opal','jade','turquoise'],
+  4:['garnet','aquamarine','onyx','quartz','obsidian','peridot'],
+  5:['citrine','moonstone','lapis lazuli','tanzanite','tourmaline','agate','jasper','malachite'],
+  6:['alexandrite','spinel','morganite','kunzite','iolite','chrysoprase','sunstone','labradorite','carnelian','bloodstone','zircon','tigers eye','amber','chalcedony']}},
+ {q:'Name a pasta shape', t:{
+  1:['spaghetti','penne','macaroni'],
+  2:['fettuccine','lasagna','ravioli'],
+  3:['linguine','rigatoni','tortellini','angel hair','bowtie','farfalle'],
+  4:['fusilli','ziti','gnocchi','orzo','rotini','shells','vermicelli'],
+  5:['bucatini','cavatappi','orecchiette','pappardelle','tagliatelle','manicotti','capellini','campanelle'],
+  6:['strozzapreti','casarecce','gemelli','radiatori','mafaldine','trofie','bigoli','garganelli','cavatelli','conchiglie','lumache','paccheri','fregola']}},
+ {q:'Name an animal you see at the zoo', t:{
+  1:['lion','elephant','giraffe'],
+  2:['monkey','tiger','zebra','bear'],
+  3:['penguin','gorilla','hippo','rhino','snake','kangaroo'],
+  4:['panda','flamingo','crocodile','otter','sloth','cheetah','leopard','seal','alligator'],
+  5:['meerkat','lemur','red panda','orangutan','koala','peacock','tortoise','camel','wolf','chimpanzee'],
+  6:['okapi','tapir','capybara','aardvark','fossa','binturong','echidna','wombat','gharial','cassowary','anteater','pangolin','komodo dragon','axolotl']}},
+ {q:'Name a card game', t:{
+  1:['poker','solitaire','uno'],
+  2:['go fish','blackjack','war'],
+  3:['hearts','rummy','crazy eights','spades','old maid'],
+  4:['bridge','euchre','gin rummy','snap','cribbage','spoons'],
+  5:['canasta','pinochle','slapjack','phase 10','skip bo','president','cheat','speed'],
+  6:['whist','bezique','piquet','sheepshead','egyptian ratscrew','palace','durak','scopa','briscola','spit','golf','nertz','oh hell']}},
+ {q:'Name something you see in the sky', t:{
+  1:['clouds','sun','moon'],
+  2:['stars','birds','airplane'],
+  3:['rainbow','kite','helicopter','lightning'],
+  4:['balloon','hot air balloon','satellite','comet','drone','fireworks'],
+  5:['shooting star','blimp','meteor','aurora','constellation','hang glider','eclipse'],
+  6:['milky way','weather balloon','iss','space station','northern lights','contrail','parachute','zeppelin','supermoon','halo','planet','venus']}},
+ {q:'Name an item of clothing', t:{
+  1:['shirt','pants','shoes'],
+  2:['socks','hat','dress','jacket'],
+  3:['shorts','sweater','skirt','coat','jeans','t shirt'],
+  4:['scarf','gloves','hoodie','belt','tie','boots','vest','pajamas'],
+  5:['cardigan','blazer','leggings','mittens','overalls','tank top','beanie','raincoat','sandals'],
+  6:['poncho','cravat','cummerbund','bolero','dungarees','waistcoat','ascot','kimono','sarong','turtleneck','culottes','petticoat','cape','fedora']}},
+ {q:'Name a kind of soup', t:{
+  1:['chicken noodle','tomato'],
+  2:['vegetable','minestrone','clam chowder'],
+  3:['french onion','broccoli cheddar','chicken soup','potato','miso'],
+  4:['lentil','split pea','butternut squash','pho','ramen','gumbo','tortilla'],
+  5:['gazpacho','bisque','wonton','matzo ball','hot and sour','borscht','chowder','mushroom'],
+  6:['pozole','avgolemono','mulligatawny','tom yum','bouillabaisse','caldo verde','laksa','menudo','cioppino','goulash','vichyssoise','congee','sancocho']}},
+ {q:'Name a sea creature', t:{
+  1:['fish','shark','dolphin'],
+  2:['whale','octopus','crab'],
+  3:['jellyfish','starfish','seahorse','squid','lobster','turtle'],
+  4:['stingray','eel','clam','oyster','shrimp','sea urchin','orca','walrus'],
+  5:['manta ray','barracuda','pufferfish','anglerfish','narwhal','manatee','cuttlefish','sea cucumber','hammerhead shark'],
+  6:['nudibranch','blobfish','dugong','isopod','chiton','sea pig','vampire squid','leafy seadragon','coelacanth','mantis shrimp','goblin shark','anemone','krill','plankton']}},
+ {q:'Name a school subject', t:{
+  1:['math','english','science'],
+  2:['history','art','gym'],
+  3:['music','geography','biology','physical education','spanish'],
+  4:['chemistry','physics','french','drama','computer science','social studies'],
+  5:['economics','psychology','algebra','geometry','literature','health','woodworking','band'],
+  6:['calculus','philosophy','latin','home economics','civics','trigonometry','astronomy','sociology','statistics','geology','shop','debate','ceramics']}},
+ {q:'Name something cold', t:{
+  1:['ice','snow','ice cream'],
+  2:['winter','freezer','popsicle'],
+  3:['iceberg','refrigerator','snowman','cold drink','ice cube'],
+  4:['antarctica','glacier','slushie','frost','hail','milkshake','air conditioning','igloo'],
+  5:['the arctic','penguin','permafrost','dry ice','icicle','cold shower','gelato','frostbite'],
+  6:['liquid nitrogen','absolute zero','tundra','cryotherapy','polar vortex','siberia','ice bath','hockey rink','deep space','avalanche','windchill']}},
+ {q:'Name a mode of transportation', t:{
+  1:['car','bus','plane'],
+  2:['train','bike','boat'],
+  3:['motorcycle','truck','subway','taxi','helicopter','scooter'],
+  4:['ferry','tram','van','skateboard','ship','jet','canoe'],
+  5:['hot air balloon','rickshaw','segway','snowmobile','kayak','trolley','gondola','moped','sailboat'],
+  6:['zeppelin','hovercraft','unicycle','dogsled','funicular','tuk tuk','hydrofoil','monorail','dirigible','catamaran','zipline','pogo stick','hang glider','camel']}}
 ];
 
 /* ================= NORMALIZATION & MATCHING ================= */
@@ -557,26 +676,68 @@ function candidates(raw){
 }
 function buildIndex(prompt){
   const idx = new Map();
-  const put = (key, tier) => { if(key && !idx.has(key)) idx.set(key, tier); };
+  const put = (key, entry) => { if(key && !idx.has(key)) idx.set(key, entry); };
   // tiers iterate 1→6, so on collisions the more common tier wins
   for(const [tier, list] of Object.entries(prompt.t)){
     for(const ans of list){
       const key = normalize(ans);
-      put(key, +tier);
-      if(key.endsWith('s')) put(key.slice(0,-1), +tier);
-      else put(key + 's', +tier);
-      put(key.replace(/ /g,''), +tier);
+      const entry = {tier:+tier, canon:ans};
+      put(key, entry);
+      if(key.endsWith('s')) put(key.slice(0,-1), entry);
+      else put(key + 's', entry);
+      put(key.replace(/ /g,''), entry);
     }
   }
   return idx;
 }
+/* bounded Damerau-Levenshtein (optimal string alignment): returns maxD+1 when over budget */
+function editDistance(a, b, maxD){
+  if(Math.abs(a.length - b.length) > maxD) return maxD + 1;
+  const n = b.length;
+  let prevPrev = null;
+  let prev = Array.from({length:n+1}, (_,j) => j);
+  for(let i=1; i<=a.length; i++){
+    const cur = new Array(n+1);
+    cur[0] = i;
+    let rowMin = i;
+    for(let j=1; j<=n; j++){
+      const cost = a[i-1] === b[j-1] ? 0 : 1;
+      let v = Math.min(prev[j] + 1, cur[j-1] + 1, prev[j-1] + cost);
+      if(i>1 && j>1 && a[i-1] === b[j-2] && a[i-2] === b[j-1]){
+        v = Math.min(v, prevPrev[j-2] + cost);
+      }
+      cur[j] = v;
+      if(v < rowMin) rowMin = v;
+    }
+    if(rowMin > maxD) return maxD + 1;
+    prevPrev = prev;
+    prev = cur;
+  }
+  return prev[n];
+}
+/* short words stay strict so a typo can't accidentally land on a different answer */
+function typoBudget(len){ return len >= 8 ? 2 : len >= 4 ? 1 : 0; }
 function scoreAnswer(prompt, raw){
-  if(!raw || !normalize(raw)) return {tier:0, pts:0};
+  if(!raw || !normalize(raw)) return {tier:0, pts:0, canon:'', fuzzy:false};
   const idx = buildIndex(prompt);
   for(const c of candidates(raw)){
-    if(idx.has(c)){ const tier = idx.get(c); return {tier, pts:TIER_POINTS[tier]}; }
+    const hit = idx.get(c);
+    if(hit) return {tier:hit.tier, pts:TIER_POINTS[hit.tier], canon:hit.canon, fuzzy:false};
   }
-  return {tier:0, pts:0};
+  // typo pass: closest answer within budget wins; ties go to the more common tier
+  let best = null;
+  for(const c of candidates(raw)){
+    const maxD = typoBudget(c.length);
+    if(!maxD) continue;
+    for(const [key, entry] of idx){
+      const d = editDistance(c, key, maxD);
+      if(d <= maxD && (!best || d < best.d || (d === best.d && entry.tier < best.tier))){
+        best = {d, tier:entry.tier, canon:entry.canon};
+      }
+    }
+  }
+  if(best) return {tier:best.tier, pts:TIER_POINTS[best.tier], canon:best.canon, fuzzy:true};
+  return {tier:0, pts:0, canon:'', fuzzy:false};
 }
 
 /* ================= DAILY SEED ================= */
@@ -763,20 +924,20 @@ function submitRound(timedOut){
   input.blur();
   const raw = input.value.trim();
   const p = prompts[round];
-  const {tier, pts} = scoreAnswer(p, raw);
+  const {tier, pts, canon, fuzzy} = scoreAnswer(p, raw);
   score += pts;
   results.push({q:p.q, answer:raw, tier, pts});
   updateAltitude();
   if(navigator.vibrate && pts > 0){ try{ navigator.vibrate(tier * 10); }catch(e){} }
-  showReveal(raw, tier, pts, timedOut);
+  showReveal(raw, tier, pts, timedOut, fuzzy ? canon : null);
 }
-function showReveal(raw, tier, pts, timedOut){
+function showReveal(raw, tier, pts, timedOut, correctedTo){
   $('revealAnswer').textContent = raw ? `“${raw}”` : (timedOut ? 'Time ran out — no answer.' : 'No answer given.');
   const tEl = $('revealTier');
   tEl.textContent = TIER_NAMES[tier];
   tEl.style.color = TIER_COLORS[tier];
   $('revealPts').textContent = pts > 0 ? `+${pts} pts · +${fmt(pts*KM_PER_POINT)} km` : '+0 pts';
-  $('revealNote').textContent = TIER_NOTES[tier];
+  $('revealNote').textContent = (correctedTo ? `We read that as “${correctedTo}”. ` : '') + TIER_NOTES[tier];
   $('btnNext').textContent = round === ROUNDS-1 ? 'See flight log' : 'Next prompt';
   $('reveal').classList.add('on');
 }
