@@ -10,7 +10,7 @@ Every point lifts your probe **10 km**. A perfect 700 points reaches **7,000 km 
 - Valid answers land in one of **6 rarity tiers**: Common (+5), Frequent (+15), Uncommon (+30), Scarce (+50), Rare (+75), Legendary (+100).
 - An answer the flight computer doesn't recognize scores 0 — but close typos are forgiven ("bananna" still counts as banana).
 - Climb through the zones: **Open Sky** (0–200 km) → **Stratosphere** (→1,000) → **High Orbit** (→4,000) → **Outer Reaches** (→6,000) → **Deep Space** (→7,000).
-- **One daily launch per day** (same 7 prompts for everyone, seeded by the date), plus unlimited **free play**.
+- **Three daily launches per day**, each with a different set of 7 prompts (seeded by the date, same for everyone), plus unlimited **free play**.
 - Share your flight log as an emoji grid.
 - Every answer plays out as a real ascent: the camera follows the rocket up past the launch pad, clouds, airliners, weather balloons, the aurora, the ISS, satellites, the Moon, and into deep space.
 

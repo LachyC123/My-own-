@@ -262,7 +262,7 @@
       <button class="btn" id="btnDaily">Today's launch</button>
       <button class="btn ghost" id="btnFree">Free play</button>
     </div>
-    <p class="played-note" id="playedNote" hidden>You've already launched today — tap to see your result.</p>
+    <p class="played-note" id="playedNote" hidden>Launches flown today.</p>
     <button class="howto-link" id="btnHowto">How to play</button>
   </section>
 
@@ -274,6 +274,7 @@
       <p><strong>7 prompts, 20 seconds each.</strong> Every prompt is a category — type one answer before the clock runs out.</p>
       <p>There are no wrong answers among valid ones — only <strong>common or rare</strong>. The rarer your answer, the more thrust you get. An answer we don't recognize scores nothing — but don't sweat spelling, close typos still count.</p>
       <p>Every point lifts your probe <strong>10&nbsp;km</strong>. A perfect 700 reaches <strong>7,000&nbsp;km</strong> — deep space.</p>
+      <p><strong>Three daily launches</strong>, each with fresh prompts — plus unlimited free play.</p>
       <div class="tier-table" id="tierTable"></div>
       <button class="btn ghost" id="btnHowtoBack">Back</button>
     </div>
@@ -756,16 +757,18 @@ function seededRandom(seedStr){
     return ((t ^ (t>>>14)) >>> 0) / 4294967296;
   };
 }
-function pickPrompts(rand){
+function pickPrompts(rand, offset = 0){
   const pool = BANK.map((_,i)=>i);
   for(let i=pool.length-1;i>0;i--){
     const j = Math.floor(rand()*(i+1));
     [pool[i],pool[j]] = [pool[j],pool[i]];
   }
-  return pool.slice(0, ROUNDS).map(i => BANK[i]);
+  return pool.slice(offset, offset + ROUNDS).map(i => BANK[i]);
 }
 
 /* ================= STATE ================= */
+const DAILY_RUNS = 3;          // launches per day, each with a disjoint prompt set
+let dailyRun = 0;              // index of the daily run being played
 let mode = 'daily';            // 'daily' | 'free'
 let prompts = [];
 let round = 0;
@@ -788,6 +791,12 @@ function fmt(n){ return n.toLocaleString('en-US'); }
 /* storage helpers (private mode safe) */
 function store(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
 function load(k){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; }catch(e){ return null; } }
+function dailyData(){
+  const d = load('apogee-daily-' + todayKey());
+  if(!d) return {runs:[]};
+  if(Array.isArray(d.runs)) return d;
+  return {runs:[{score:d.score, results:d.results}]};   // migrate single-run format
+}
 
 /* ================= SCENE ENGINE =================
    A world-space ascent: the camera follows the rocket up a 7,000 km column.
@@ -835,11 +844,21 @@ function genWorld(rand){
   for(let i=0;i<5;i++) birds.push({km:3+rand()*26, x:.1+rand()*.8, ph:rand()*6.3});
   const sats = [];
   for(let i=0;i<9;i++) sats.push({km:650+rand()*5600, x:.12+rand()*.76, rot:rand()*6.3, s:.7+rand()*.7});
+  const asteroids = [];
+  for(let i=0;i<7;i++){
+    const verts = [];
+    for(let v=0;v<7;v++) verts.push(.6 + rand()*.5);
+    asteroids.push({km:1800+rand()*4800, x:.08+rand()*.84, s:6+rand()*10, rot:rand()*6.3, spin:(rand()-.5)*.3, verts});
+  }
+  const NEB_COLS = ['155,140,240','111,227,168','143,211,232','242,153,74'];
+  const nebulas = [];
+  for(let i=0;i<5;i++) nebulas.push({km:2800+rand()*3600, x:.15+rand()*.7, r:70+rand()*90, col:NEB_COLS[Math.floor(rand()*NEB_COLS.length)]});
   return {
-    clouds, birds, sats,
+    clouds, birds, sats, asteroids, nebulas,
     plane:{km:80+rand()*30, speed:.02+rand()*.012, ph:rand(), dir:rand()<.5?1:-1},
     balloon:{km:230+rand()*60, x:.2+rand()*.6},
     iss:{km:400, x:.3+rand()*.4},
+    astronaut:{km:1450+rand()*850, x:.15+rand()*.7, ph:rand()*6.3},
   };
 }
 world = genWorld(seededRandom('apogee-scenery'));
@@ -864,14 +883,23 @@ const ramp = (v, lo, hi) => Math.max(0, Math.min(1, (v-lo)/(hi-lo)));
 
 /* ---- climb animation ---- */
 let climbAnim = null;
-function animateClimb(toKm){
+let flashA = 0;      // ignition flash for big burns
+let rings = [];      // expanding shockwave rings
+let embers = [];     // hot sparks on dramatic burns
+function animateClimb(toKm, drama){
   return new Promise(res => {
     const fromKm = camKm;
     if(reduceMotion || toKm <= fromKm + .01){ camKm = toKm; syncHud(); res(); return; }
     const px = fY(toKm) - fY(fromKm);
-    const dur = Math.min(3400, 900 + px * 1.05);
-    climbAnim = {fromY:fY(fromKm), toY:fY(toKm), start:performance.now(), dur, res};
+    // rarer answers burn longer: a legendary holds the flame ~2s beyond its distance
+    const dur = Math.min(5200, 900 + px * 1.05 + drama * drama * 2000);
+    climbAnim = {fromY:fY(fromKm), toY:fY(toKm), start:performance.now(), dur, drama, res};
     rocketState = 'boost';
+    if(drama >= .7){
+      flashA = .4 + drama * .35;
+      rings.push({r:12, a:.85, w:3 + drama*2});
+      if(drama >= 1) rings.push({r:2, a:.95, w:5.5});
+    }
   });
 }
 function sputter(){
@@ -949,6 +977,89 @@ function drawMoon(alpha){
     ctx.beginPath(); ctx.arc(x+dx, y+dy, cr, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = 1;
+}
+function drawNebula(nb){
+  const yy = sy(nb.km);
+  if(yy < -nb.r*1.5 || yy > H + nb.r*1.5) return;
+  const g = ctx.createRadialGradient(nb.x*W, yy, 0, nb.x*W, yy, nb.r);
+  g.addColorStop(0, `rgba(${nb.col},.15)`);
+  g.addColorStop(1, `rgba(${nb.col},0)`);
+  ctx.fillStyle = g;
+  ctx.fillRect(nb.x*W - nb.r, yy - nb.r, nb.r*2, nb.r*2);
+}
+function drawAsteroid(a, t){
+  const yy = sy(a.km);
+  if(yy < -30 || yy > H+30) return;
+  ctx.save(); ctx.translate(a.x*W, yy); ctx.rotate(a.rot + (reduceMotion?0:t*a.spin));
+  ctx.fillStyle = '#6B7089';
+  ctx.beginPath();
+  a.verts.forEach((v,i)=>{
+    const ang = i/a.verts.length*Math.PI*2;
+    const px = Math.cos(ang)*a.s*v, py = Math.sin(ang)*a.s*v;
+    i ? ctx.lineTo(px,py) : ctx.moveTo(px,py);
+  });
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(20,25,45,.45)';
+  ctx.beginPath(); ctx.arc(a.s*.25, -a.s*.15, a.s*.22, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function drawAstronaut(an, t){
+  const yy = sy(an.km);
+  if(yy < -40 || yy > H+40) return;
+  const bob = reduceMotion ? 0 : Math.sin(t*.8+an.ph)*5;
+  const rot = reduceMotion ? 0 : Math.sin(t*.3+an.ph)*.3;
+  ctx.save(); ctx.translate(an.x*W, yy+bob); ctx.rotate(rot);
+  ctx.strokeStyle = 'rgba(200,210,230,.35)'; ctx.lineWidth = 1;      // tether
+  ctx.beginPath(); ctx.moveTo(6,2); ctx.quadraticCurveTo(30,10,52,-6); ctx.stroke();
+  ctx.fillStyle = '#E8ECF5';
+  ctx.beginPath(); ctx.ellipse(0,4,7,9,0,0,7); ctx.fill();           // torso
+  ctx.beginPath(); ctx.arc(0,-8,6.5,0,7); ctx.fill();                // helmet
+  ctx.fillStyle = '#1E2438';
+  ctx.beginPath(); ctx.ellipse(0,-8.5,4.5,3.5,0,0,7); ctx.fill();    // visor
+  ctx.strokeStyle = '#E8ECF5'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-6,1); ctx.lineTo(-12,-5); ctx.stroke();   // waving arm
+  ctx.beginPath(); ctx.moveTo(6,2); ctx.lineTo(11,7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-3,12); ctx.lineTo(-6,19); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(3,12); ctx.lineTo(7,18); ctx.stroke();
+  ctx.fillStyle = '#B9C2D8'; ctx.fillRect(-10,-2,3,10);              // backpack
+  ctx.restore();
+}
+function drawMars(alpha){
+  if(alpha <= 0) return;
+  const x = W*.14, y = H*.3, r = 12;
+  ctx.globalAlpha = alpha;
+  const g = ctx.createRadialGradient(x-4, y-4, 2, x, y, r);
+  g.addColorStop(0, '#E08A5E'); g.addColorStop(1, '#9E4F33');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(120,60,40,.5)';
+  ctx.beginPath(); ctx.arc(x+3, y+2, 3, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(x-4, y-3, 2, 0, 7); ctx.fill();
+  ctx.globalAlpha = 1;
+}
+function drawGalaxy(alpha){
+  if(alpha <= 0) return;
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.translate(W*.3, H*.12); ctx.rotate(-.5);
+  for(const [rx,ry,a] of [[46,14,.12],[30,9,.16],[14,5,.25]]){
+    ctx.fillStyle = `rgba(200,190,240,${a})`;
+    ctx.beginPath(); ctx.ellipse(0,0,rx,ry,0,0,7); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,250,235,.5)';
+  ctx.beginPath(); ctx.arc(0,0,3,0,7); ctx.fill();
+  ctx.restore(); ctx.globalAlpha = 1;
+}
+function drawMilkyWay(alpha){
+  if(alpha <= 0) return;
+  ctx.save(); ctx.globalAlpha = alpha*.5;
+  ctx.translate(W*.5, H*.45); ctx.rotate(-.6);
+  const g = ctx.createLinearGradient(0,-70,0,70);
+  g.addColorStop(0,'rgba(190,200,255,0)');
+  g.addColorStop(.5,'rgba(190,200,255,.1)');
+  g.addColorStop(1,'rgba(190,200,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(-W, -70, W*2, 140);
+  ctx.restore(); ctx.globalAlpha = 1;
 }
 function drawRingedPlanet(alpha, t){
   if(alpha <= 0) return;
@@ -1039,13 +1150,18 @@ function drawRocket(t){
   if(rocketState === 'idle' && camKm > 0.5 && !reduceMotion) base += Math.sin(t*2)*3;
   if(rocketState === 'sputter' && !reduceMotion){ ox = Math.sin(t*55)*3*Math.min(1,sputterT*3); }
   ctx.save(); ctx.translate(cx + ox, base);
-  // flame
-  const flameLen = rocketState === 'boost' ? 26 + Math.min(60, boostSpeed*1.1) : (camKm > 0.5 ? 10 : 0);
+  // flame — rarer answers get a longer, hotter, triple-layer burn
+  const drama = climbAnim ? (climbAnim.drama || 0) : 0;
+  const flameLen = rocketState === 'boost'
+    ? (26 + Math.min(60, boostSpeed*1.1)) * (1 + drama*.55)
+    : (camKm > 0.5 ? 10 : 0);
   if(flameLen > 0){
     const flick = reduceMotion ? 1 : (.8 + Math.sin(t*31)*.13 + Math.sin(t*57)*.07);
     const fl = flameLen * flick;
+    const layers = [[8, fl, 'rgba(245,166,35,.85)'], [4.5, fl*.62, 'rgba(255,236,180,.95)']];
+    if(drama >= .9) layers.unshift([12, fl*1.3, 'rgba(255,110,60,.5)']);
     ctx.globalCompositeOperation = 'lighter';
-    for(const [wd, ln, col] of [[8, fl, 'rgba(245,166,35,.85)'], [4.5, fl*.62, 'rgba(255,236,180,.95)']]){
+    for(const [wd, ln, col] of layers){
       ctx.beginPath();
       ctx.moveTo(-wd, 2);
       ctx.quadraticCurveTo(0, fl*.35, 0, ln + 4);
@@ -1124,6 +1240,12 @@ function frame(ts){
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
 
+  // dramatic burns rattle the whole frame
+  let shakeMag = 0;
+  if(climbAnim && !reduceMotion) shakeMag = Math.min(4.5, boostSpeed * .08) * (climbAnim.drama || 0);
+  ctx.save();
+  if(shakeMag > 0) ctx.translate((Math.random()-.5)*2*shakeMag, (Math.random()-.5)*2*shakeMag);
+
   // stars
   const starAlpha = .08 + ramp(camKm, 15, 300) * .9;
   ctx.fillStyle = '#EDEBE3';
@@ -1134,9 +1256,13 @@ function frame(ts){
   }
   ctx.globalAlpha = 1;
 
+  drawMilkyWay(ramp(camKm, 4200, 6200));
+  drawGalaxy(ramp(camKm, 5200, 6500));
   drawMoon(ramp(camKm, 700, 1800));
+  drawMars(ramp(camKm, 2300, 3300));
   drawRingedPlanet(ramp(camKm, 4200, 5800), t);
   drawAurora(t);
+  for(const nb of world.nebulas) drawNebula(nb);
   drawZoneLines();
 
   // world objects (cull by screen y)
@@ -1176,6 +1302,8 @@ function frame(ts){
     if(yy < -30 || yy > H+30) continue;
     drawSat(s.x*W, yy, s.rot, s.s, t);
   }
+  for(const a of world.asteroids) drawAsteroid(a, t);
+  drawAstronaut(world.astronaut, t);
 
   // comets in deep space
   if(!reduceMotion && camKm > 2500 && Math.random() < dt*.4){
@@ -1217,7 +1345,42 @@ function frame(ts){
   smoke = smoke.filter(s => s.a > 0);
   if(smoke.length > 220) smoke.splice(0, smoke.length - 220);
 
+  // hot embers on dramatic burns
+  if(climbAnim && !reduceMotion && (climbAnim.drama||0) >= .5 && boostSpeed > 1){
+    embers.push({x:W/2+(Math.random()-.5)*12, y:ROCKET_BASE()+6,
+                 vx:(Math.random()-.5)*130, vy:120+Math.random()*240,
+                 r:1+Math.random()*1.8, a:.9});
+  }
+  for(const e of embers){
+    e.x += e.vx*dt; e.y += e.vy*dt; e.vy += 60*dt; e.a -= 1.1*dt;
+    if(e.a <= 0) continue;
+    ctx.globalAlpha = e.a;
+    ctx.fillStyle = '#FFB347';
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  embers = embers.filter(e => e.a > 0);
+
   drawRocket(t);
+
+  // ignition shockwave rings
+  for(const rg of rings){
+    rg.r += 320*dt; rg.a -= 1.4*dt;
+    if(rg.a <= 0) continue;
+    ctx.strokeStyle = `rgba(255,214,140,${rg.a})`;
+    ctx.lineWidth = rg.w;
+    ctx.beginPath(); ctx.arc(W/2, ROCKET_BASE()+2, rg.r, 0, 7); ctx.stroke();
+  }
+  rings = rings.filter(r => r.a > 0);
+
+  ctx.restore();   // end shake
+
+  // ignition flash
+  if(flashA > 0){
+    ctx.fillStyle = `rgba(255,244,214,${Math.min(.62, flashA)*.6})`;
+    ctx.fillRect(0, 0, W, H);
+    flashA -= 2.4*dt;
+  }
 
   // menus float over a dimmed scene so the type stays legible
   if(uiScreen === 'home' || uiScreen === 'howto'){
@@ -1260,11 +1423,19 @@ function syncHud(){
 /* ================= GAME FLOW ================= */
 function startGame(m){
   mode = m;
-  const seed = m === 'daily' ? 'apogee-' + todayKey() : 'free-' + Math.random();
-  prompts = pickPrompts(seededRandom(seed));
-  world = genWorld(seededRandom(seed + '-scenery'));
+  let offset = 0, seed;
+  if(m === 'daily'){
+    dailyRun = Math.min(dailyData().runs.length, DAILY_RUNS - 1);
+    offset = dailyRun * ROUNDS;
+    seed = 'apogee-' + todayKey();
+  } else {
+    seed = 'free-' + Math.random();
+  }
+  prompts = pickPrompts(seededRandom(seed), offset);
+  world = genWorld(seededRandom(seed + '-run' + (m === 'daily' ? dailyRun : 0) + '-scenery'));
   round = 0; score = 0; results = [];
-  camKm = 0; smoke = []; comets = []; climbAnim = null; rocketState = 'idle';
+  camKm = 0; smoke = []; comets = []; embers = []; rings = []; flashA = 0;
+  climbAnim = null; rocketState = 'idle';
   buildRail();
   syncHud();
   show('play');
@@ -1314,7 +1485,7 @@ function submitRound(timedOut){
   const reveal = () => showReveal(raw, tier, pts, timedOut, fuzzy ? canon : null);
   if(pts > 0){
     $('play').classList.add('climbing');
-    animateClimb(score * KM_PER_POINT).then(() => {
+    animateClimb(score * KM_PER_POINT, pts / 100).then(() => {
       $('play').classList.remove('climbing');
       reveal();
     });
@@ -1340,16 +1511,19 @@ function nextRound(){
   else{ startRound(); }
 }
 function endGame(){
-  const km = score * KM_PER_POINT;
   if(mode === 'daily'){
-    store('apogee-daily-' + todayKey(), {score, results});
+    const d = dailyData();
+    d.runs.push({score, results});
+    store('apogee-daily-' + todayKey(), d);
   }
   renderEnd(score, results);
   show('end');
 }
 function renderEnd(finalScore, finalResults){
   const km = finalScore * KM_PER_POINT;
-  $('endEyebrow').textContent = mode === 'daily' ? `Daily launch · ${todayKey()}` : 'Free play flight';
+  $('endEyebrow').textContent = mode === 'daily'
+    ? `Daily launch ${dailyRun+1} of ${DAILY_RUNS} · ${todayKey()}`
+    : 'Free play flight';
   $('endAltNum').textContent = fmt(km);
   $('endZone').textContent = 'You reached: ' + zoneFor(km).name;
   $('endScore').textContent = `${finalScore} / ${MAX_POINTS} points`;
@@ -1371,13 +1545,20 @@ function renderEnd(finalScore, finalResults){
     holder.appendChild(row);
   });
   $('btnAgain').hidden = false;
+  const left = mode === 'daily' ? DAILY_RUNS - dailyData().runs.length : 0;
+  $('btnAgain').textContent = left > 0
+    ? `Next launch (${DAILY_RUNS - left + 1} of ${DAILY_RUNS})`
+    : 'Free play again';
   $('shareToast').textContent = '';
-  $('nextLaunch').textContent = mode === 'daily' ? 'One launch per day — free play is unlimited.' : '';
+  $('nextLaunch').textContent = mode === 'daily'
+    ? (left > 0 ? `${left} daily ${left === 1 ? 'launch' : 'launches'} left — fresh prompts each one.`
+                : `All ${DAILY_RUNS} launches flown — new prompts tomorrow. Free play is unlimited.`)
+    : '';
 }
 function shareText(){
   const km = fmt(score * KM_PER_POINT);
   const grid = results.map(r => TIER_EMOJI[r.tier]).join('');
-  const label = mode === 'daily' ? `Apogee ${todayKey()}` : 'Apogee (free play)';
+  const label = mode === 'daily' ? `Apogee ${todayKey()} · Launch ${dailyRun+1}/${DAILY_RUNS}` : 'Apogee (free play)';
   return `🚀 ${label}\n${grid}\nAltitude: ${km} km — ${zoneFor(score*KM_PER_POINT).name}`;
 }
 async function doShare(){
@@ -1396,18 +1577,28 @@ async function doShare(){
 
 /* ================= HOME / DAILY LOCK ================= */
 function refreshHome(){
-  const played = load('apogee-daily-' + todayKey());
-  $('playedNote').hidden = !played;
-  $('btnDaily').textContent = played ? "View today's result" : "Today's launch";
+  const done = dailyData().runs.length;
+  $('playedNote').hidden = done === 0;
+  if(done === 0){
+    $('btnDaily').textContent = "Today's launch";
+  } else if(done < DAILY_RUNS){
+    $('btnDaily').textContent = `Daily launch ${done+1} of ${DAILY_RUNS}`;
+    $('playedNote').textContent = `${done} of ${DAILY_RUNS} launches flown today.`;
+  } else {
+    $('btnDaily').textContent = "View today's best";
+    $('playedNote').textContent = `All ${DAILY_RUNS} launches flown — new prompts tomorrow.`;
+  }
 }
 $('btnDaily').addEventListener('click', ()=>{
-  const played = load('apogee-daily-' + todayKey());
-  if(played){
+  const d = dailyData();
+  if(d.runs.length >= DAILY_RUNS){
+    const best = d.runs.reduce((a,b) => b.score > a.score ? b : a);
     mode = 'daily';
-    score = played.score; results = played.results;
-    renderEnd(played.score, played.results);
+    dailyRun = d.runs.indexOf(best);
+    score = best.score; results = best.results;
+    renderEnd(best.score, best.results);
     show('end');
-    camKm = played.score * KM_PER_POINT;
+    camKm = best.score * KM_PER_POINT;
     syncHud();
   } else {
     startGame('daily');
@@ -1420,7 +1611,10 @@ $('btnSubmit').addEventListener('click', ()=> submitRound(false));
 $('answerInput').addEventListener('keydown', e => { if(e.key === 'Enter') submitRound(false); });
 $('btnNext').addEventListener('click', nextRound);
 $('btnShare').addEventListener('click', doShare);
-$('btnAgain').addEventListener('click', ()=> startGame('free'));
+$('btnAgain').addEventListener('click', ()=>{
+  if(mode === 'daily' && dailyData().runs.length < DAILY_RUNS) startGame('daily');
+  else startGame('free');
+});
 $('btnHome').addEventListener('click', ()=>{ camKm = 0; climbAnim = null; rocketState = 'idle'; syncHud(); refreshHome(); show('home'); });
 refreshHome();
 </script>
