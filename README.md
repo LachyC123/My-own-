@@ -1,1 +1,24 @@
-# My-own-
+# Apogee 🚀
+
+**The daily launch.** A mobile-first daily trivia game — answer 7 category prompts, one answer each, against a 20-second clock. There are no wrong answers among valid ones, only **common or rare**: the rarer your answer, the more thrust you get.
+
+Every point lifts your probe **10 km**. A perfect 700 points reaches **7,000 km — deep space**.
+
+## How to play
+
+- **7 prompts, 20 seconds each.** Each prompt is a category ("Name a fruit"). Type one answer and hit **Ignite**.
+- Valid answers land in one of **6 rarity tiers**: Common (+5), Frequent (+15), Uncommon (+30), Scarce (+50), Rare (+75), Legendary (+100).
+- An answer the flight computer doesn't recognize scores 0.
+- Climb through the zones: **Open Sky** (0–200 km) → **Stratosphere** (→1,000) → **High Orbit** (→4,000) → **Outer Reaches** (→6,000) → **Deep Space** (→7,000).
+- **One daily launch per day** (same 7 prompts for everyone, seeded by the date), plus unlimited **free play**.
+- Share your flight log as an emoji grid.
+
+## Running it
+
+It's a single self-contained file — no build step, no dependencies.
+
+- Open `index.html` in any browser, or
+- Serve it: `python3 -m http.server` then visit `http://localhost:8000`, or
+- Host it anywhere static (GitHub Pages works out of the box).
+
+Works offline after first load (Google Fonts are the only external asset, with full fallbacks).

@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B0E1A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Apogee — the daily launch. Answer 7 prompts; the rarer your answer, the higher your probe climbs.">
+<title>Apogee</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unica+One&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+</head>
+<body>
+<style>
+  :root{
+    --ground:#0B0E1A;
+    --ground-2:#111527;
+    --panel:#151A30;
+    --panel-edge:#232A4A;
+    --ink:#EDEBE3;
+    --ink-dim:#9BA0B4;
+    --ink-faint:#5C6178;
+    --amber:#F5A623;
+    --amber-soft:#FFB347;
+    --ion:#8FD3E8;
+    --danger:#E86A5C;
+    --t0:#4A4F63;
+    --t1:#9BA0B4;
+    --t2:#7FB4D9;
+    --t3:#6FCF97;
+    --t4:#F2C94C;
+    --t5:#F2994A;
+    --t6:#BB8CF0;
+    --radius:14px;
+    --font-display:'Unica One', 'Arial Narrow', sans-serif;
+    --font-body:'IBM Plex Sans', 'Helvetica Neue', Arial, sans-serif;
+    --font-mono:'IBM Plex Mono', 'Courier New', monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--ground);
+    color:var(--ink);
+    font-family:var(--font-body);
+    font-size:16px;
+    line-height:1.5;
+    overscroll-behavior:none;
+  }
+  button{font-family:inherit;color:inherit;background:none;border:none;cursor:pointer}
+  button:focus-visible, input:focus-visible{outline:2px solid var(--ion);outline-offset:2px}
+  #skyCanvas{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+  .stage{
+    position:relative;z-index:1;
+    max-width:440px;margin:0 auto;
+    min-height:100dvh;
+    display:flex;flex-direction:column;
+    padding:max(16px, env(safe-area-inset-top)) 18px max(16px, env(safe-area-inset-bottom));
+  }
+  .screen{display:none;flex-direction:column;flex:1}
+  .screen.on{display:flex}
+
+  /* ---------- shared bits ---------- */
+  .brand{
+    font-family:var(--font-display);
+    letter-spacing:.35em;text-transform:uppercase;
+    color:var(--ink);
+  }
+  .eyebrow{
+    font-family:var(--font-mono);font-size:11px;letter-spacing:.22em;
+    text-transform:uppercase;color:var(--amber);
+  }
+  .btn{
+    display:block;width:100%;
+    padding:15px 20px;border-radius:var(--radius);
+    font-size:17px;font-weight:600;text-align:center;
+    background:var(--amber);color:#160F02;
+    transition:transform .08s ease, filter .12s ease;
+  }
+  .btn:active{transform:scale(.98);filter:brightness(1.08)}
+  .btn.ghost{
+    background:transparent;color:var(--ink-dim);
+    border:1px solid var(--panel-edge);font-weight:500;
+  }
+  .btn.ghost:active{color:var(--ink)}
+  .btn[disabled]{opacity:.4;pointer-events:none}
+  .mono{font-family:var(--font-mono)}
+
+  /* ---------- home ---------- */
+  #home{justify-content:center;gap:0;text-align:center}
+  #home .rocket-mark{font-size:44px;margin-bottom:18px}
+  #home h1{
+    font-family:var(--font-display);font-weight:400;
+    font-size:52px;letter-spacing:.3em;text-indent:.3em;
+    line-height:1;color:var(--ink);
+  }
+  #home .tag{
+    color:var(--ink-dim);margin-top:14px;margin-bottom:6px;
+    font-size:15px;max-width:30ch;align-self:center;text-wrap:balance;
+  }
+  #home .rule{
+    margin:26px auto;width:64px;height:1px;
+    background:linear-gradient(90deg, transparent, var(--amber), transparent);
+  }
+  #home .menu{display:flex;flex-direction:column;gap:12px}
+  #home .played-note{margin-top:14px;font-size:13px;color:var(--ink-faint)}
+  .howto-link{margin-top:22px;font-size:14px;color:var(--ion);text-decoration:underline;text-underline-offset:3px}
+
+  /* ---------- how to play ---------- */
+  #howto .card{margin-top:18px}
+  .card{
+    background:var(--panel);
+    border:1px solid var(--panel-edge);
+    border-radius:var(--radius);
+    padding:20px;
+  }
+  #howto h2{font-family:var(--font-display);font-weight:400;font-size:26px;letter-spacing:.18em;text-transform:uppercase;margin-bottom:4px}
+  #howto p{color:var(--ink-dim);font-size:15px;margin-top:12px}
+  #howto p strong{color:var(--ink);font-weight:600}
+  .tier-table{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+  .tier-row{display:flex;align-items:center;gap:10px;font-size:14px}
+  .tier-dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .tier-row .pts{margin-left:auto;font-family:var(--font-mono);color:var(--ink-dim)}
+  #howto .btn{margin-top:22px}
+
+  /* ---------- play ---------- */
+  #play{gap:0}
+  .hud{
+    display:flex;align-items:baseline;gap:12px;
+    font-family:var(--font-mono);font-size:12px;letter-spacing:.14em;
+    color:var(--ink-faint);text-transform:uppercase;
+  }
+  .hud .alt{margin-left:auto;color:var(--ion);font-size:13px;letter-spacing:.06em}
+  .timer-track{
+    margin-top:12px;height:4px;border-radius:2px;
+    background:var(--panel-edge);overflow:hidden;
+  }
+  .timer-fill{
+    height:100%;width:100%;border-radius:2px;
+    background:var(--ion);
+    transform-origin:left center;
+  }
+  .timer-fill.low{background:var(--danger)}
+  .playbody{display:flex;flex:1;gap:16px;margin-top:20px;min-height:0}
+  .qcol{flex:1;display:flex;flex-direction:column;min-width:0}
+  .prompt-label{font-family:var(--font-mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--amber)}
+  .prompt-text{
+    margin-top:10px;
+    font-size:27px;font-weight:600;line-height:1.25;
+    text-wrap:balance;
+  }
+  .answer-zone{margin-top:auto;padding-top:20px}
+  .answer-zone input{
+    width:100%;
+    background:var(--ground-2);
+    border:1px solid var(--panel-edge);
+    border-radius:var(--radius);
+    color:var(--ink);
+    font-family:var(--font-body);
+    font-size:18px;
+    padding:15px 16px;
+  }
+  .answer-zone input::placeholder{color:var(--ink-faint)}
+  .answer-zone .btn{margin-top:10px}
+
+  /* altitude rail */
+  .rail{
+    flex:none;width:46px;position:relative;
+    display:flex;justify-content:center;
+  }
+  .rail-track{
+    position:absolute;top:6px;bottom:6px;width:3px;border-radius:2px;
+    background:linear-gradient(to top,
+      #2B4C7E 0%, #23406B 18%, #182A4E 40%, #101733 62%, #0A0E20 82%, #060815 100%);
+  }
+  .rail-zone{
+    position:absolute;left:50%;width:12px;height:1px;
+    background:var(--ink-faint);transform:translateX(-50%);
+  }
+  .rail-probe{
+    position:absolute;left:50%;
+    transform:translate(-50%, 50%);
+    font-size:20px;line-height:1;
+    filter:drop-shadow(0 0 6px rgba(245,166,35,.55));
+    transition:bottom 1.1s cubic-bezier(.3,.9,.3,1);
+  }
+  @media (prefers-reduced-motion: reduce){
+    .rail-probe{transition:none}
+  }
+
+  /* ---------- reveal overlay ---------- */
+  #reveal{
+    position:fixed;inset:0;z-index:5;
+    display:none;align-items:center;justify-content:center;
+    background:rgba(6,8,18,.82);
+    -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+    padding:24px;
+  }
+  #reveal.on{display:flex}
+  .reveal-card{
+    width:100%;max-width:400px;
+    background:var(--panel);border:1px solid var(--panel-edge);
+    border-radius:var(--radius);padding:26px 22px;text-align:center;
+    animation:pop .28s ease;
+  }
+  @keyframes pop{from{transform:scale(.92);opacity:0}to{transform:scale(1);opacity:1}}
+  @media (prefers-reduced-motion: reduce){.reveal-card{animation:none}}
+  .reveal-answer{font-size:15px;color:var(--ink-dim);overflow-wrap:anywhere}
+  .reveal-tier{
+    margin-top:10px;
+    font-family:var(--font-display);font-weight:400;
+    font-size:30px;letter-spacing:.14em;text-transform:uppercase;
+  }
+  .reveal-pts{margin-top:6px;font-family:var(--font-mono);font-size:16px;color:var(--ion)}
+  .reveal-note{margin-top:10px;font-size:14px;color:var(--ink-dim);text-wrap:balance}
+  .reveal-card .btn{margin-top:22px}
+
+  /* ---------- end ---------- */
+  #end{padding-top:10px}
+  #end .eyebrow{text-align:center}
+  .end-alt{
+    margin-top:10px;text-align:center;
+    font-family:var(--font-display);font-weight:400;
+    font-size:54px;line-height:1;letter-spacing:.04em;
+    color:var(--ink);
+    font-variant-numeric:tabular-nums;
+  }
+  .end-alt small{font-size:22px;letter-spacing:.12em;color:var(--ink-dim)}
+  .end-zone{
+    text-align:center;margin-top:8px;font-size:15px;color:var(--ion);
+  }
+  .end-score{text-align:center;margin-top:2px;font-family:var(--font-mono);font-size:13px;color:var(--ink-faint)}
+  .breakdown{margin-top:22px;display:flex;flex-direction:column;gap:8px}
+  .bd-row{
+    display:flex;align-items:center;gap:10px;
+    background:var(--panel);border:1px solid var(--panel-edge);
+    border-radius:10px;padding:10px 12px;font-size:14px;
+  }
+  .bd-dot{width:9px;height:9px;border-radius:50%;flex:none}
+  .bd-q{color:var(--ink-faint);flex:none;font-family:var(--font-mono);font-size:11px}
+  .bd-a{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+  .bd-a.miss{color:var(--ink-faint);font-style:italic}
+  .bd-pts{margin-left:auto;font-family:var(--font-mono);color:var(--ink-dim);flex:none;font-variant-numeric:tabular-nums}
+  #end .actions{margin-top:24px;display:flex;flex-direction:column;gap:10px;padding-bottom:8px}
+  .share-toast{
+    text-align:center;font-size:13px;color:var(--t3);height:18px;margin-top:8px;
+  }
+  .next-launch{text-align:center;margin-top:6px;font-size:13px;color:var(--ink-faint);font-family:var(--font-mono)}
+</style>
+
+<canvas id="skyCanvas" aria-hidden="true"></canvas>
+
+<div class="stage">
+
+  <!-- HOME -->
+  <section class="screen on" id="home" aria-label="Apogee home">
+    <div class="rocket-mark" aria-hidden="true">🚀</div>
+    <h1>Apogee</h1>
+    <p class="tag">The daily launch. Rare answers burn hotter — how high can you climb?</p>
+    <div class="rule" aria-hidden="true"></div>
+    <div class="menu">
+      <button class="btn" id="btnDaily">Today's launch</button>
+      <button class="btn ghost" id="btnFree">Free play</button>
+    </div>
+    <p class="played-note" id="playedNote" hidden>You've already launched today — tap to see your result.</p>
+    <button class="howto-link" id="btnHowto">How to play</button>
+  </section>
+
+  <!-- HOW TO -->
+  <section class="screen" id="howto" aria-label="How to play">
+    <div class="card">
+      <p class="eyebrow">Mission briefing</p>
+      <h2>How to play</h2>
+      <p><strong>7 prompts, 20 seconds each.</strong> Every prompt is a category — type one answer before the clock runs out.</p>
+      <p>There are no wrong answers among valid ones — only <strong>common or rare</strong>. The rarer your answer, the more thrust you get. An answer we don't recognize scores nothing.</p>
+      <p>Every point lifts your probe <strong>10&nbsp;km</strong>. A perfect 700 reaches <strong>7,000&nbsp;km</strong> — deep space.</p>
+      <div class="tier-table" id="tierTable"></div>
+      <button class="btn ghost" id="btnHowtoBack">Back</button>
+    </div>
+  </section>
+
+  <!-- PLAY -->
+  <section class="screen" id="play" aria-label="Game round">
+    <div class="hud">
+      <span id="hudRound">Round 1/7</span>
+      <span class="alt" id="hudAlt">0 km</span>
+    </div>
+    <div class="timer-track"><div class="timer-fill" id="timerFill"></div></div>
+    <div class="playbody">
+      <div class="qcol">
+        <p class="prompt-label" id="promptLabel">Prompt 1 of 7</p>
+        <p class="prompt-text" id="promptText"></p>
+        <div class="answer-zone">
+          <input id="answerInput" type="text" inputmode="text" autocomplete="off"
+                 autocapitalize="off" autocorrect="off" spellcheck="false"
+                 enterkeyhint="go" placeholder="Type one answer…" aria-label="Your answer">
+          <button class="btn" id="btnSubmit">Ignite</button>
+        </div>
+      </div>
+      <div class="rail" aria-hidden="true">
+        <div class="rail-track"></div>
+        <div id="railZones"></div>
+        <div class="rail-probe" id="railProbe" style="bottom:0%">🛰️</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- REVEAL -->
+  <div id="reveal" role="dialog" aria-label="Round result">
+    <div class="reveal-card">
+      <p class="reveal-answer" id="revealAnswer"></p>
+      <p class="reveal-tier" id="revealTier"></p>
+      <p class="reveal-pts" id="revealPts"></p>
+      <p class="reveal-note" id="revealNote"></p>
+      <button class="btn" id="btnNext">Next prompt</button>
+    </div>
+  </div>
+
+  <!-- END -->
+  <section class="screen" id="end" aria-label="Mission result">
+    <p class="eyebrow" id="endEyebrow">Mission complete</p>
+    <div class="end-alt"><span id="endAltNum">0</span> <small>km</small></div>
+    <p class="end-zone" id="endZone"></p>
+    <p class="end-score" id="endScore"></p>
+    <div class="breakdown" id="breakdown"></div>
+    <div class="actions">
+      <button class="btn" id="btnShare">Share flight log</button>
+      <button class="btn ghost" id="btnAgain">Free play again</button>
+      <button class="btn ghost" id="btnHome">Home</button>
+    </div>
+    <p class="share-toast" id="shareToast"></p>
+    <p class="next-launch" id="nextLaunch"></p>
+  </section>
+
+</div>
+
+<script>
+'use strict';
+
+/* ================= CONFIG (Krillion-parity) ================= */
+const ROUNDS = 7;
+const ROUND_SECONDS = 20;
+const KM_PER_POINT = 10;            // 1 pt = 10 km, 700 pts = 7,000 km
+const MAX_POINTS = 700;
+const TIER_POINTS = {1:5, 2:15, 3:30, 4:50, 5:75, 6:100};
+const TIER_NAMES  = {0:'No signal', 1:'Common', 2:'Frequent', 3:'Uncommon', 4:'Scarce', 5:'Rare', 6:'Legendary'};
+const TIER_COLORS = {0:'var(--t0)',1:'var(--t1)',2:'var(--t2)',3:'var(--t3)',4:'var(--t4)',5:'var(--t5)',6:'var(--t6)'};
+const TIER_EMOJI  = {0:'⚫',1:'⚪',2:'🔵',3:'🟢',4:'🟡',5:'🟠',6:'🟣'};
+const TIER_NOTES  = {
+  0:"We don't have that one in the flight computer. No thrust.",
+  1:'The first thing everyone types. Barely clears the pad.',
+  2:'A popular pick — a short hop.',
+  3:'Off the beaten flight path. Decent burn.',
+  4:'Most people skip this one. Strong climb.',
+  5:'A genuinely rare call. Big thrust.',
+  6:'Almost nobody says this. Maximum burn!'
+};
+const ZONES = [
+  {min:0,    max:200,  name:'Open Sky'},
+  {min:200,  max:1000, name:'Stratosphere'},
+  {min:1000, max:4000, name:'High Orbit'},
+  {min:4000, max:6000, name:'Outer Reaches'},
+  {min:6000, max:7001, name:'Deep Space'}
+];
+function zoneFor(km){ return ZONES.find(z => km >= z.min && km < z.max) || ZONES[ZONES.length-1]; }
+
+/* ================= PROMPT BANK =================
+   Each prompt: q = category, tiers 1 (common) → 6 (legendary).
+   Matching is normalized (case, accents, plurals, loose spacing). */
+const BANK = [
+ {q:'Name a fruit', t:{
+  1:['apple','banana','orange'],
+  2:['grape','strawberry','watermelon','mango','pear'],
+  3:['pineapple','peach','cherry','blueberry','kiwi','lemon','raspberry','plum'],
+  4:['apricot','fig','pomegranate','grapefruit','nectarine','lime','cantaloupe','blackberry','coconut','papaya'],
+  5:['dragon fruit','passion fruit','lychee','guava','persimmon','date','starfruit','honeydew','cranberry','tangerine','clementine','mulberry'],
+  6:['rambutan','durian','jackfruit','kumquat','quince','loquat','soursop','gooseberry','elderberry','feijoa','tamarind','longan','plantain','boysenberry','currant','ackee','salak','cherimoya','mangosteen','pawpaw']}},
+ {q:'Name something in a kitchen', t:{
+  1:['fridge','refrigerator','sink','stove','oven'],
+  2:['microwave','knife','spoon','fork','plate','table','pot','pan'],
+  3:['toaster','kettle','cup','bowl','cutting board','dishwasher','blender','glass','cupboard','mug'],
+  4:['spatula','whisk','ladle','colander','freezer','grater','can opener','tongs','apron','tea towel','frying pan','saucepan'],
+  5:['rolling pin','peeler','sieve','corkscrew','measuring cup','mixer','garlic press','oven mitt','tray','wok','strainer','chopping board','coffee maker','coffee machine'],
+  6:['mandoline','zester','ramekin','trivet','mortar and pestle','melon baller','pastry brush','skimmer','ricer','salamander','bain marie','cake tin','egg timer','splatter guard','pizza stone','baster']}},
+ {q:'Name a pizza topping', t:{
+  1:['pepperoni','cheese'],
+  2:['mushroom','sausage','ham','onion'],
+  3:['bacon','olive','pineapple','pepper','chicken','tomato','green pepper'],
+  4:['spinach','anchovy','salami','jalapeno','garlic','basil','beef','ground beef','extra cheese'],
+  5:['prosciutto','feta','artichoke','sun dried tomato','arugula','chorizo','goat cheese','ricotta','meatball','shrimp'],
+  6:['capers','truffle','egg','pesto','clams','broccoli rabe','pancetta','hot honey','nduja','burrata','eggplant','zucchini','corn','potato','fennel']}},
+ {q:'Name a dog breed', t:{
+  1:['labrador','golden retriever','german shepherd'],
+  2:['poodle','bulldog','beagle','chihuahua','husky'],
+  3:['pug','dachshund','boxer','rottweiler','border collie','pit bull','french bulldog','corgi'],
+  4:['dalmatian','doberman','great dane','shih tzu','pomeranian','saint bernard','greyhound','cocker spaniel','terrier','jack russell'],
+  5:['schnauzer','akita','shiba inu','bernese mountain dog','samoyed','whippet','basset hound','bloodhound','maltese','bichon frise','australian shepherd','mastiff','newfoundland'],
+  6:['vizsla','weimaraner','borzoi','saluki','basenji','leonberger','papillon','keeshond','xoloitzcuintli','komondor','puli','affenpinscher','otterhound','azawakh','pharaoh hound','cane corso','lhasa apso','pekingese']}},
+ {q:'Name a country in Europe', t:{
+  1:['france','germany','italy'],
+  2:['spain','england','united kingdom','greece','portugal'],
+  3:['netherlands','sweden','norway','switzerland','poland','ireland','austria','belgium'],
+  4:['denmark','finland','iceland','croatia','czech republic','hungary','scotland','ukraine','romania','russia'],
+  5:['slovakia','slovenia','estonia','latvia','lithuania','serbia','bulgaria','albania','luxembourg','malta','cyprus','wales','turkey'],
+  6:['moldova','montenegro','north macedonia','bosnia and herzegovina','bosnia','andorra','liechtenstein','san marino','monaco','vatican city','kosovo','belarus','armenia','georgia','azerbaijan']}},
+ {q:'Name a musical instrument', t:{
+  1:['guitar','piano','drums'],
+  2:['violin','flute','trumpet','saxophone'],
+  3:['cello','clarinet','trombone','harp','bass','ukulele','keyboard'],
+  4:['oboe','banjo','harmonica','accordion','tuba','viola','xylophone','mandolin','organ','recorder'],
+  5:['bassoon','french horn','sitar','bagpipes','marimba','double bass','tambourine','triangle','piccolo','synthesizer','bongos','djembe'],
+  6:['theremin','didgeridoo','hurdy gurdy','glockenspiel','zither','balalaika','erhu','kalimba','ocarina','lute','shamisen','vibraphone','melodica','concertina','castanets','koto','pan flute','autoharp']}},
+ {q:'Name an ice cream flavor', t:{
+  1:['vanilla','chocolate'],
+  2:['strawberry','mint chocolate chip','cookies and cream'],
+  3:['cookie dough','caramel','coffee','rocky road','pistachio','mint'],
+  4:['neapolitan','butter pecan','salted caramel','mango','banana','bubblegum','cherry','peanut butter'],
+  5:['rum raisin','matcha','green tea','lemon','coconut','maple walnut','tiramisu','black raspberry','fudge'],
+  6:['spumoni','lavender','earl grey','ube','black sesame','honeycomb','stracciatella','cardamom','ginger','durian','licorice','birthday cake','horchata','taro']}},
+ {q:'Name a sport', t:{
+  1:['soccer','football','basketball'],
+  2:['baseball','tennis','hockey','golf'],
+  3:['swimming','volleyball','cricket','rugby','boxing','running'],
+  4:['badminton','skiing','cycling','wrestling','gymnastics','skateboarding','surfing','track and field','table tennis'],
+  5:['fencing','rowing','archery','lacrosse','snowboarding','judo','karate','handball','water polo','diving','ice skating','figure skating'],
+  6:['curling','biathlon','pentathlon','squash','polo','luge','bobsled','sepak takraw','hurling','netball','pickleball','ultimate frisbee','triathlon','sumo','taekwondo','racquetball','kabaddi','orienteering']}},
+ {q:'Name something at the beach', t:{
+  1:['sand','water','sun'],
+  2:['umbrella','towel','waves','shells','seashell'],
+  3:['sunscreen','swimsuit','crab','seagull','ball','beach ball','ocean','people'],
+  4:['sandcastle','surfboard','lifeguard','cooler','flip flops','volleyball net','bucket','kite','boat'],
+  5:['boardwalk','jellyfish','starfish','driftwood','snorkel','tide pool','pier','seaweed','beach chair','frisbee','dunes'],
+  6:['sea glass','cabana','jetty','sandpiper','windbreak','metal detector','buoy','tiki bar','hermit crab','parasail','groyne','kelp','barnacle','shipwreck']}},
+ {q:'Name a vegetable', t:{
+  1:['carrot','potato','broccoli'],
+  2:['tomato','onion','lettuce','corn','pea'],
+  3:['cucumber','spinach','pepper','celery','cauliflower','green bean','cabbage'],
+  4:['zucchini','asparagus','eggplant','beet','radish','sweet potato','mushroom','kale','pumpkin','squash'],
+  5:['brussels sprout','leek','artichoke','turnip','parsnip','bok choy','okra','arugula','swiss chard','shallot','butternut squash'],
+  6:['kohlrabi','fennel','rutabaga','endive','watercress','celeriac','daikon','jicama','romanesco','cassava','taro','chayote','sorrel','salsify','tomatillo','radicchio']}},
+ {q:'Name a board game', t:{
+  1:['monopoly','chess'],
+  2:['checkers','scrabble','clue','risk'],
+  3:['candy land','sorry','battleship','life','the game of life','trivial pursuit','connect four'],
+  4:['catan','settlers of catan','chutes and ladders','snakes and ladders','backgammon','yahtzee','operation','jenga','guess who'],
+  5:['ticket to ride','pandemic','carcassonne','stratego','trouble','mousetrap','parcheesi','mancala','othello','reversi','pictionary'],
+  6:['azul','wingspan','gloomhaven','codenames','splendor','terraforming mars','root','dominion','seven wonders','go','shogi','agricola','betrayal at house on the hill','twilight imperium','hive','patchwork']}},
+ {q:'Name something in a bathroom', t:{
+  1:['toilet','sink','shower'],
+  2:['bathtub','mirror','towel','soap','toothbrush'],
+  3:['toothpaste','shampoo','toilet paper','faucet','bath mat','razor'],
+  4:['conditioner','hairdryer','plunger','scale','shower curtain','hand towel','lotion','deodorant','floss'],
+  5:['loofah','bath bomb','medicine cabinet','air freshener','toilet brush','cotton swab','mouthwash','tweezers','bathrobe','hamper'],
+  6:['bidet','exhaust fan','shower caddy','pumice stone','epsom salt','squeegee','soap dish','shower cap','heated towel rail','rubber duck','nail clippers','vanity']}},
+ {q:'Name a breakfast food', t:{
+  1:['eggs','cereal','pancakes'],
+  2:['bacon','toast','waffles','oatmeal'],
+  3:['sausage','bagel','yogurt','fruit','muffin','french toast','hash browns'],
+  4:['croissant','granola','smoothie','omelette','grits','donut','porridge','crepes'],
+  5:['breakfast burrito','avocado toast','biscuits and gravy','english muffin','scone','frittata','quiche','cinnamon roll','danish'],
+  6:['shakshuka','congee','eggs benedict','huevos rancheros','kedgeree','chilaquiles','natto','miso soup','black pudding','dosa','acai bowl','lox','kippers','croque madame']}},
+ {q:'Name a superhero', t:{
+  1:['superman','batman','spiderman'],
+  2:['wonder woman','iron man','hulk','captain america'],
+  3:['thor','flash','black panther','wolverine','aquaman','black widow'],
+  4:['green lantern','doctor strange','deadpool','ant man','daredevil','hawkeye','supergirl','robin'],
+  5:['green arrow','scarlet witch','vision','cyborg','storm','shazam','falcon','nightwing','she hulk','captain marvel','starlord'],
+  6:['moon knight','blue beetle','martian manhunter','silver surfer','booster gold','jessica jones','luke cage','invincible','hellboy','the tick','rorschach','omni man','spawn','zatanna','plastic man','doctor manhattan']}},
+ {q:'Name a US state', t:{
+  1:['california','texas','new york'],
+  2:['florida','washington','ohio','georgia'],
+  3:['arizona','colorado','nevada','michigan','oregon','illinois','virginia','pennsylvania'],
+  4:['alaska','hawaii','utah','montana','tennessee','north carolina','massachusetts','new jersey','minnesota','wisconsin'],
+  5:['idaho','kansas','kentucky','oklahoma','iowa','alabama','louisiana','maine','arkansas','missouri','indiana','south carolina','maryland','new mexico','connecticut'],
+  6:['wyoming','vermont','delaware','north dakota','south dakota','rhode island','nebraska','west virginia','new hampshire','mississippi']}},
+ {q:'Name a type of cheese', t:{
+  1:['cheddar','mozzarella'],
+  2:['swiss','parmesan','american','provolone'],
+  3:['brie','feta','gouda','blue cheese','cream cheese','pepper jack'],
+  4:['goat cheese','camembert','ricotta','colby jack','muenster','havarti','monterey jack','string cheese'],
+  5:['gruyere','manchego','asiago','mascarpone','burrata','halloumi','edam','emmental','cotija','queso fresco'],
+  6:['roquefort','gorgonzola','stilton','comte','taleggio','pecorino','raclette','fontina','limburger','paneer','brick','wensleydale','red leicester','jarlsberg','oaxaca','chevre']}},
+ {q:'Name a farm animal', t:{
+  1:['cow','pig','chicken'],
+  2:['horse','sheep','goat'],
+  3:['duck','rooster','donkey','turkey','cat','dog'],
+  4:['goose','rabbit','llama','lamb','bull','hen','mule'],
+  5:['alpaca','ox','pony','calf','piglet','mouse','barn cat','peacock'],
+  6:['guinea fowl','emu','ostrich','water buffalo','yak','quail','pigeon','bee','silkworm','ferret','partridge','pheasant']}},
+ {q:'Name a hot drink', t:{
+  1:['coffee','tea','hot chocolate'],
+  2:['cocoa','latte','green tea'],
+  3:['cappuccino','espresso','chai','hot cider','herbal tea'],
+  4:['mocha','americano','matcha','apple cider','earl grey','hot lemon water','peppermint tea'],
+  5:['flat white','macchiato','chamomile','hot toddy','mulled wine','london fog','turmeric latte','oolong'],
+  6:['sbiten','atole','salep','yerba mate','glogg','masala chai','butter tea','champurrado','postum','barley tea','ginger tea','rooibos','horlicks','ovaltine']}},
+ {q:'Name a bird', t:{
+  1:['eagle','robin','sparrow'],
+  2:['owl','crow','pigeon','parrot','hawk'],
+  3:['blue jay','cardinal','penguin','flamingo','duck','seagull','hummingbird','woodpecker'],
+  4:['falcon','ostrich','peacock','swan','raven','pelican','vulture','toucan','goose','finch'],
+  5:['heron','kingfisher','stork','crane','magpie','puffin','albatross','cockatoo','quail','wren','chickadee','mockingbird'],
+  6:['shoebill','cassowary','kiwi','kookaburra','lyrebird','osprey','nightingale','ibis','grouse','ptarmigan','frigatebird','kestrel','loon','sandpiper','starling','swift','tern','warbler','emu','condor']}},
+ {q:'Name an herb or spice', t:{
+  1:['salt','pepper','basil'],
+  2:['oregano','cinnamon','garlic','parsley'],
+  3:['thyme','rosemary','paprika','cumin','ginger','mint'],
+  4:['cilantro','sage','dill','nutmeg','turmeric','chili powder','cayenne','bay leaf','vanilla'],
+  5:['coriander','cardamom','saffron','clove','tarragon','fennel','chives','allspice','anise','mustard seed'],
+  6:['sumac','za\'atar','fenugreek','marjoram','lemongrass','star anise','mace','juniper','lovage','asafoetida','galangal','annatto','grains of paradise','szechuan pepper','curry leaf','chervil']}},
+ {q:'Name something you take camping', t:{
+  1:['tent','sleeping bag','flashlight'],
+  2:['food','water','matches','firewood'],
+  3:['lantern','cooler','bug spray','marshmallows','first aid kit','backpack'],
+  4:['camp stove','sleeping pad','compass','rope','knife','tarp','pillow','chair','map','lighter'],
+  5:['hatchet','water filter','headlamp','hammock','trekking poles','multitool','canteen','fire starter','air mattress','binoculars'],
+  6:['bear spray','paracord','mess kit','bivy sack','dutch oven','carabiner','mosquito net','trowel','guy lines','solar charger','ferro rod','camp shower','duct tape','satellite phone']}},
+ {q:'Name a job people dream of as kids', t:{
+  1:['astronaut','doctor','firefighter'],
+  2:['teacher','police officer','vet','veterinarian'],
+  3:['pilot','singer','actor','athlete','scientist','professional athlete'],
+  4:['ballerina','race car driver','chef','artist','president','soccer player','dancer','nurse'],
+  5:['marine biologist','archaeologist','paleontologist','zookeeper','inventor','writer','pop star','game designer','youtuber'],
+  6:['stunt double','ice cream taster','lego designer','dinosaur hunter','pirate','knight','wizard','mermaid','train conductor','park ranger','cowboy','magician','superhero','clown']}},
+ {q:'Name an insect', t:{
+  1:['ant','bee','fly'],
+  2:['butterfly','mosquito','spider','ladybug'],
+  3:['beetle','grasshopper','wasp','moth','cockroach','dragonfly','cricket'],
+  4:['caterpillar','firefly','termite','flea','bumblebee','praying mantis','tick','centipede'],
+  5:['cicada','hornet','aphid','earwig','stink bug','walking stick','silverfish','gnat','locust','weevil'],
+  6:['dung beetle','katydid','mayfly','lacewing','froghopper','antlion','damselfly','pill bug','tsetse fly','assassin bug','leafcutter ant','goliath beetle','luna moth','water strider','cochineal']}},
+ {q:'Name a thing that is yellow', t:{
+  1:['banana','sun','lemon'],
+  2:['school bus','sunflower','corn','cheese'],
+  3:['taxi','duck','rubber duck','bee','butter','gold'],
+  4:['pineapple','canary','mustard','daffodil','egg yolk','highlighter','caution sign','pikachu'],
+  5:['post it note','tennis ball','dandelion','honey','bumblebee','banana peel','minion','traffic light','raincoat','saffron'],
+  6:['goldenrod','yield sign','yolk','turmeric','amber','sulfur','hazmat suit','pencil','buttercup','lemonade','ducky','custard','marigold','hard hat','spongebob']}}
+];
+
+/* ================= NORMALIZATION & MATCHING ================= */
+function normalize(s){
+  return s.toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/[’'`"]/g,'')
+    .replace(/[^a-z0-9 ]+/g,' ')
+    .replace(/\s+/g,' ')
+    .trim();
+}
+function candidates(raw){
+  const n = normalize(raw);
+  const out = new Set([n]);
+  if(n.endsWith('es')) out.add(n.slice(0,-2));
+  if(n.endsWith('s'))  out.add(n.slice(0,-1));
+  out.add(n.replace(/^(a|an|the) /,''));
+  out.add(n.replace(/ /g,''));
+  return [...out].filter(Boolean);
+}
+function buildIndex(prompt){
+  const idx = new Map();
+  const put = (key, tier) => { if(key && !idx.has(key)) idx.set(key, tier); };
+  // tiers iterate 1→6, so on collisions the more common tier wins
+  for(const [tier, list] of Object.entries(prompt.t)){
+    for(const ans of list){
+      const key = normalize(ans);
+      put(key, +tier);
+      if(key.endsWith('s')) put(key.slice(0,-1), +tier);
+      else put(key + 's', +tier);
+      put(key.replace(/ /g,''), +tier);
+    }
+  }
+  return idx;
+}
+function scoreAnswer(prompt, raw){
+  if(!raw || !normalize(raw)) return {tier:0, pts:0};
+  const idx = buildIndex(prompt);
+  for(const c of candidates(raw)){
+    if(idx.has(c)){ const tier = idx.get(c); return {tier, pts:TIER_POINTS[tier]}; }
+  }
+  return {tier:0, pts:0};
+}
+
+/* ================= DAILY SEED ================= */
+function todayKey(){
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function seededRandom(seedStr){
+  let h = 2166136261;
+  for(let i=0;i<seedStr.length;i++){ h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return function(){
+    h += 0x6D2B79F5;
+    let t = Math.imul(h ^ (h>>>15), 1|h);
+    t = (t + Math.imul(t ^ (t>>>7), 61|t)) ^ t;
+    return ((t ^ (t>>>14)) >>> 0) / 4294967296;
+  };
+}
+function pickPrompts(rand){
+  const pool = BANK.map((_,i)=>i);
+  for(let i=pool.length-1;i>0;i--){
+    const j = Math.floor(rand()*(i+1));
+    [pool[i],pool[j]] = [pool[j],pool[i]];
+  }
+  return pool.slice(0, ROUNDS).map(i => BANK[i]);
+}
+
+/* ================= STATE ================= */
+let mode = 'daily';            // 'daily' | 'free'
+let prompts = [];
+let round = 0;
+let score = 0;
+let results = [];              // {q, answer, tier, pts}
+let timerId = null;
+let timerEnd = 0;
+let roundLocked = false;
+
+const $ = id => document.getElementById(id);
+const screens = ['home','howto','play','end'];
+function show(name){
+  screens.forEach(s => $(s).classList.toggle('on', s === name));
+  window.scrollTo(0,0);
+}
+function fmt(n){ return n.toLocaleString('en-US'); }
+
+/* storage helpers (private mode safe) */
+function store(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+function load(k){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; }catch(e){ return null; } }
+
+/* ================= SKY CANVAS ================= */
+const sky = $('skyCanvas');
+const ctx = sky.getContext('2d');
+let stars = [];
+function resizeSky(){
+  sky.width = innerWidth * devicePixelRatio;
+  sky.height = innerHeight * devicePixelRatio;
+  stars = [];
+  const count = Math.floor(innerWidth * innerHeight / 4500);
+  for(let i=0;i<count;i++){
+    stars.push({x:Math.random(), y:Math.random(), r:Math.random()*1.4+.3, tw:Math.random()*Math.PI*2, sp:.4+Math.random()*1.2});
+  }
+}
+let skyProgress = 0, skyTarget = 0;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function lerpColor(a,b,t){
+  return [0,1,2].map(i => Math.round(a[i] + (b[i]-a[i])*t));
+}
+const SKY_STOPS = [
+  {p:0,   top:[27,52,92],  bot:[14,20,40]},
+  {p:.25, top:[16,26,58],  bot:[10,13,28]},
+  {p:.6,  top:[8,11,26],   bot:[6,8,18]},
+  {p:1,   top:[3,4,12],    bot:[5,5,16]}
+];
+function skyColors(p){
+  let a = SKY_STOPS[0], b = SKY_STOPS[SKY_STOPS.length-1];
+  for(let i=0;i<SKY_STOPS.length-1;i++){
+    if(p >= SKY_STOPS[i].p && p <= SKY_STOPS[i+1].p){ a = SKY_STOPS[i]; b = SKY_STOPS[i+1]; break; }
+  }
+  const t = (p - a.p) / Math.max(1e-6, b.p - a.p);
+  return {top:lerpColor(a.top,b.top,t), bot:lerpColor(a.bot,b.bot,t)};
+}
+let lastFrame = 0;
+function drawSky(ts){
+  requestAnimationFrame(drawSky);
+  if(ts - lastFrame < 40) return;   // ~25fps is plenty
+  lastFrame = ts;
+  skyProgress += (skyTarget - skyProgress) * (reduceMotion ? 1 : .06);
+  const {top,bot} = skyColors(skyProgress);
+  const g = ctx.createLinearGradient(0,0,0,sky.height);
+  g.addColorStop(0, `rgb(${top.join(',')})`);
+  g.addColorStop(1, `rgb(${bot.join(',')})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,sky.width,sky.height);
+  const starAlpha = Math.min(1, .15 + skyProgress * 1.2);
+  const t = ts / 1000;
+  for(const s of stars){
+    const tw = reduceMotion ? 1 : (0.55 + 0.45 * Math.sin(s.tw + t * s.sp));
+    ctx.globalAlpha = starAlpha * tw * .9;
+    ctx.fillStyle = '#EDEBE3';
+    ctx.beginPath();
+    ctx.arc(s.x * sky.width, s.y * sky.height, s.r * devicePixelRatio, 0, 7);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+addEventListener('resize', resizeSky);
+resizeSky();
+requestAnimationFrame(drawSky);
+
+/* ================= RAIL ================= */
+function buildRail(){
+  const holder = $('railZones');
+  holder.innerHTML = '';
+  for(const z of ZONES.slice(1)){
+    const el = document.createElement('div');
+    el.className = 'rail-zone';
+    el.style.bottom = (z.min / 7000 * 100) + '%';
+    holder.appendChild(el);
+  }
+}
+function updateAltitude(){
+  const km = score * KM_PER_POINT;
+  $('hudAlt').textContent = fmt(km) + ' km';
+  $('railProbe').style.bottom = Math.min(100, km/7000*100) + '%';
+  skyTarget = Math.min(1, km / 7000);
+}
+
+/* ================= TIER TABLE (how-to) ================= */
+(function(){
+  const holder = $('tierTable');
+  for(let tier=1; tier<=6; tier++){
+    const row = document.createElement('div');
+    row.className = 'tier-row';
+    row.innerHTML = `<span class="tier-dot" style="background:${TIER_COLORS[tier]}"></span>` +
+      `<span>${TIER_NAMES[tier]}</span><span class="pts">+${TIER_POINTS[tier]} pts</span>`;
+    holder.appendChild(row);
+  }
+})();
+
+/* ================= GAME FLOW ================= */
+function startGame(m){
+  mode = m;
+  const rand = m === 'daily' ? seededRandom('apogee-' + todayKey()) : seededRandom('free-' + Math.random());
+  prompts = pickPrompts(rand);
+  round = 0; score = 0; results = [];
+  buildRail();
+  updateAltitude();
+  show('play');
+  startRound();
+}
+function startRound(){
+  roundLocked = false;
+  const p = prompts[round];
+  $('hudRound').textContent = `Round ${round+1}/${ROUNDS}`;
+  $('promptLabel').textContent = `Prompt ${round+1} of ${ROUNDS}`;
+  $('promptText').textContent = p.q;
+  const input = $('answerInput');
+  input.value = '';
+  input.disabled = false;
+  $('btnSubmit').disabled = false;
+  input.focus({preventScroll:true});
+  startTimer();
+}
+function startTimer(){
+  clearInterval(timerId);
+  const fill = $('timerFill');
+  fill.classList.remove('low');
+  timerEnd = performance.now() + ROUND_SECONDS * 1000;
+  fill.style.transform = 'scaleX(1)';
+  timerId = setInterval(()=>{
+    const left = timerEnd - performance.now();
+    const frac = Math.max(0, left / (ROUND_SECONDS*1000));
+    fill.style.transform = `scaleX(${frac})`;
+    if(left <= 5000) fill.classList.add('low');
+    if(left <= 0){ clearInterval(timerId); submitRound(true); }
+  }, 100);
+}
+function submitRound(timedOut){
+  if(roundLocked) return;
+  roundLocked = true;
+  clearInterval(timerId);
+  const input = $('answerInput');
+  input.disabled = true;
+  $('btnSubmit').disabled = true;
+  input.blur();
+  const raw = input.value.trim();
+  const p = prompts[round];
+  const {tier, pts} = scoreAnswer(p, raw);
+  score += pts;
+  results.push({q:p.q, answer:raw, tier, pts});
+  updateAltitude();
+  if(navigator.vibrate && pts > 0){ try{ navigator.vibrate(tier * 10); }catch(e){} }
+  showReveal(raw, tier, pts, timedOut);
+}
+function showReveal(raw, tier, pts, timedOut){
+  $('revealAnswer').textContent = raw ? `“${raw}”` : (timedOut ? 'Time ran out — no answer.' : 'No answer given.');
+  const tEl = $('revealTier');
+  tEl.textContent = TIER_NAMES[tier];
+  tEl.style.color = TIER_COLORS[tier];
+  $('revealPts').textContent = pts > 0 ? `+${pts} pts · +${fmt(pts*KM_PER_POINT)} km` : '+0 pts';
+  $('revealNote').textContent = TIER_NOTES[tier];
+  $('btnNext').textContent = round === ROUNDS-1 ? 'See flight log' : 'Next prompt';
+  $('reveal').classList.add('on');
+}
+function nextRound(){
+  $('reveal').classList.remove('on');
+  round++;
+  if(round >= ROUNDS){ endGame(); }
+  else{ startRound(); }
+}
+function endGame(){
+  const km = score * KM_PER_POINT;
+  if(mode === 'daily'){
+    store('apogee-daily-' + todayKey(), {score, results});
+  }
+  renderEnd(score, results);
+  show('end');
+}
+function renderEnd(finalScore, finalResults){
+  const km = finalScore * KM_PER_POINT;
+  $('endEyebrow').textContent = mode === 'daily' ? `Daily launch · ${todayKey()}` : 'Free play flight';
+  $('endAltNum').textContent = fmt(km);
+  $('endZone').textContent = 'You reached: ' + zoneFor(km).name;
+  $('endScore').textContent = `${finalScore} / ${MAX_POINTS} points`;
+  const holder = $('breakdown');
+  holder.innerHTML = '';
+  finalResults.forEach((r, i)=>{
+    const row = document.createElement('div');
+    row.className = 'bd-row';
+    const ans = document.createElement('span');
+    ans.className = 'bd-a' + (r.tier === 0 ? ' miss' : '');
+    ans.textContent = r.answer || '(no answer)';
+    row.innerHTML = `<span class="bd-dot" style="background:${TIER_COLORS[r.tier]}"></span>` +
+      `<span class="bd-q">${i+1}</span>`;
+    row.appendChild(ans);
+    const pts = document.createElement('span');
+    pts.className = 'bd-pts';
+    pts.textContent = '+' + r.pts;
+    row.appendChild(pts);
+    holder.appendChild(row);
+  });
+  $('btnAgain').hidden = false;
+  $('shareToast').textContent = '';
+  $('nextLaunch').textContent = mode === 'daily' ? 'One launch per day — free play is unlimited.' : '';
+}
+function shareText(){
+  const km = fmt(score * KM_PER_POINT);
+  const grid = results.map(r => TIER_EMOJI[r.tier]).join('');
+  const label = mode === 'daily' ? `Apogee ${todayKey()}` : 'Apogee (free play)';
+  return `🚀 ${label}\n${grid}\nAltitude: ${km} km — ${zoneFor(score*KM_PER_POINT).name}`;
+}
+async function doShare(){
+  const text = shareText();
+  const toast = $('shareToast');
+  try{
+    if(navigator.share){ await navigator.share({text}); toast.textContent = 'Shared!'; return; }
+  }catch(e){ /* user cancelled — fall through to clipboard */ }
+  try{
+    await navigator.clipboard.writeText(text);
+    toast.textContent = 'Copied to clipboard!';
+  }catch(e){
+    toast.textContent = text;
+  }
+}
+
+/* ================= HOME / DAILY LOCK ================= */
+function refreshHome(){
+  const played = load('apogee-daily-' + todayKey());
+  $('playedNote').hidden = !played;
+  $('btnDaily').textContent = played ? "View today's result" : "Today's launch";
+}
+$('btnDaily').addEventListener('click', ()=>{
+  const played = load('apogee-daily-' + todayKey());
+  if(played){
+    mode = 'daily';
+    score = played.score; results = played.results;
+    renderEnd(played.score, played.results);
+    show('end');
+    skyTarget = Math.min(1, played.score * KM_PER_POINT / 7000);
+  } else {
+    startGame('daily');
+  }
+});
+$('btnFree').addEventListener('click', ()=> startGame('free'));
+$('btnHowto').addEventListener('click', ()=> show('howto'));
+$('btnHowtoBack').addEventListener('click', ()=> show('home'));
+$('btnSubmit').addEventListener('click', ()=> submitRound(false));
+$('answerInput').addEventListener('keydown', e => { if(e.key === 'Enter') submitRound(false); });
+$('btnNext').addEventListener('click', nextRound);
+$('btnShare').addEventListener('click', doShare);
+$('btnAgain').addEventListener('click', ()=> startGame('free'));
+$('btnHome').addEventListener('click', ()=>{ skyTarget = 0; refreshHome(); show('home'); });
+refreshHome();
+</script>
+
+</body>
+</html>
