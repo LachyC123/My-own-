@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0B0E1A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="Apogee — the daily launch. Answer 7 prompts; the rarer your answer, the higher your probe climbs.">
+<meta name="description" content="Apogee — answer 7 prompts; the rarer your answer, the higher your probe climbs.">
 <title>Apogee</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unica+One&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 </head>
@@ -269,11 +269,10 @@
   <!-- HOME -->
   <section class="screen on" id="home" aria-label="Apogee home">
     <h1>Apogee</h1>
-    <p class="tag">The daily launch. Rare answers burn hotter — how high can you climb?</p>
+    <p class="tag">Rare answers burn hotter — how high can you climb?</p>
     <div class="rule" aria-hidden="true"></div>
     <div class="menu">
-      <button class="btn" id="btnDaily">Today's launch</button>
-      <button class="btn ghost" id="btnFree">Free play</button>
+      <button class="btn" id="btnDaily">Launch</button>
     </div>
     <p class="played-note" id="playedNote" hidden>Launches flown today.</p>
     <button class="howto-link" id="btnHowto">How to play</button>
@@ -983,7 +982,7 @@ function pickPrompts(rand, offset = 0){
 
 /* ================= STATE ================= */
 let dailyRun = 0;              // index of the daily run being played (unlimited)
-let mode = 'daily';            // 'daily' | 'free'
+
 let prompts = [];
 let round = 0;
 let score = 0;
@@ -1635,21 +1634,12 @@ function syncHud(){
 })();
 
 /* ================= GAME FLOW ================= */
-function startGame(m){
-  mode = m;
-  let offset = 0, seed;
-  if(m === 'daily'){
-    // unlimited launches: cycle through disjoint 7-prompt sets, then reshuffle
-    dailyRun = dailyData().runs.length;
-    const setCount = Math.floor(BANK.length / ROUNDS);
-    offset = (dailyRun % setCount) * ROUNDS;
-    const shuffleIdx = Math.floor(dailyRun / setCount);
-    seed = 'apogee-' + todayKey() + (shuffleIdx ? '-s' + shuffleIdx : '');
-  } else {
-    seed = 'free-' + Math.random();
-  }
-  prompts = pickPrompts(seededRandom(seed), offset);
-  world = genWorld(seededRandom(seed + '-run' + (m === 'daily' ? dailyRun : 0) + '-scenery'));
+function startGame(){
+  // every launch deals a fresh random hand of prompts — no repeats on reload
+  dailyRun = dailyData().runs.length;
+  const seed = 'run-' + Date.now() + '-' + Math.random();
+  prompts = pickPrompts(seededRandom(seed));
+  world = genWorld(seededRandom(seed + '-scenery'));
   round = 0; score = 0; results = [];
   camKm = 0; smoke = []; comets = []; embers = []; rings = []; flashA = 0;
   climbAnim = null; rocketState = 'idle';
@@ -1745,19 +1735,15 @@ function nextRound(){
   else{ startRound(); }
 }
 function endGame(){
-  if(mode === 'daily'){
-    const d = dailyData();
-    d.runs.push({score, results});
-    store('apogee-daily-' + todayKey(), d);
-  }
+  const d = dailyData();
+  d.runs.push({score, results});
+  store('apogee-daily-' + todayKey(), d);
   renderEnd(score, results);
   show('end');
 }
 function renderEnd(finalScore, finalResults){
   const km = finalScore * KM_PER_POINT;
-  $('endEyebrow').textContent = mode === 'daily'
-    ? `Launch ${dailyRun+1} · ${todayKey()}`
-    : 'Free play flight';
+  $('endEyebrow').textContent = `Launch ${dailyRun+1} · ${todayKey()}`;
   $('endAltNum').textContent = fmt(km);
   $('endZone').textContent = 'You reached: ' + zoneFor(km).name;
   $('endScore').textContent = `${finalScore} / ${MAX_POINTS} points`;
@@ -1779,21 +1765,17 @@ function renderEnd(finalScore, finalResults){
     holder.appendChild(row);
   });
   $('btnAgain').hidden = false;
-  $('btnAgain').textContent = mode === 'daily' ? 'Launch again' : 'Free play again';
+  $('btnAgain').textContent = 'Launch again';
   $('shareToast').textContent = '';
-  if(mode === 'daily'){
-    const runs = dailyData().runs;
-    const best = runs.reduce((a,b) => Math.max(a, b.score), 0);
-    $('nextLaunch').textContent =
-      `${runs.length} ${runs.length === 1 ? 'launch' : 'launches'} today · best ${fmt(best*KM_PER_POINT)} km — fresh prompts every run.`;
-  } else {
-    $('nextLaunch').textContent = '';
-  }
+  const runs = dailyData().runs;
+  const best = runs.reduce((a,b) => Math.max(a, b.score), 0);
+  $('nextLaunch').textContent =
+    `${runs.length} ${runs.length === 1 ? 'launch' : 'launches'} today · best ${fmt(best*KM_PER_POINT)} km — fresh prompts every run.`;
 }
 function shareText(){
   const km = fmt(score * KM_PER_POINT);
   const grid = results.map(r => TIER_EMOJI[r.tier]).join('');
-  const label = mode === 'daily' ? `Apogee ${todayKey()} · Launch ${dailyRun+1}` : 'Apogee (free play)';
+  const label = `Apogee ${todayKey()} · Launch ${dailyRun+1}`;
   return `🚀 ${label}\n${grid}\nAltitude: ${km} km — ${zoneFor(score*KM_PER_POINT).name}`;
 }
 async function doShare(){
@@ -1821,8 +1803,7 @@ function refreshHome(){
       `${runs.length} ${runs.length === 1 ? 'launch' : 'launches'} flown today · best ${fmt(best*KM_PER_POINT)} km`;
   }
 }
-$('btnDaily').addEventListener('click', ()=> startGame('daily'));
-$('btnFree').addEventListener('click', ()=> startGame('free'));
+$('btnDaily').addEventListener('click', ()=> startGame());
 $('btnHowto').addEventListener('click', ()=> show('howto'));
 $('btnHowtoBack').addEventListener('click', ()=> show('home'));
 $('btnSubmit').addEventListener('click', ()=> submitRound(false));
@@ -1830,7 +1811,7 @@ $('answerInput').addEventListener('keydown', e => { if(e.key === 'Enter') submit
 $('answerInput').addEventListener('input', () => { $('answerError').textContent = ''; });
 $('btnNext').addEventListener('click', nextRound);
 $('btnShare').addEventListener('click', doShare);
-$('btnAgain').addEventListener('click', ()=> startGame(mode === 'daily' ? 'daily' : 'free'));
+$('btnAgain').addEventListener('click', ()=> startGame());
 $('btnHome').addEventListener('click', ()=>{ camKm = 0; climbAnim = null; rocketState = 'idle'; syncHud(); refreshHome(); show('home'); });
 refreshHome();
 </script>
